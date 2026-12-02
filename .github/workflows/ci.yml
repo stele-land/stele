@@ -18,6 +18,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.25"
+          cache: false
       - name: Install gno
         run: |
           git clone https://github.com/gnolang/gno.git "$RUNNER_TEMP/gno"
@@ -35,7 +36,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.25"
-          cache-dependency-path: witness/go.sum
+          cache: false
       - name: Vet and test
         working-directory: witness
         run: |

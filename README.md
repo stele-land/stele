@@ -17,6 +17,6 @@ Public memory for what gets deleted. Independent witnesses certify together what
 ## Run the tests
 
 ```bash
-cd realm && gno test ./...
-cd witness && go test ./...
+(cd realm && gno test ./...)
+(cd witness && go test ./...)
 ```
