@@ -1,0 +1,22 @@
+# Secrets — never commit keys or wallets
+.env
+.env.*
+*.key
+*.pem
+gnokey/
+witness-keys/
+
+# Go
+/witness/bin/
+*.test
+*.out
+
+# Node / Next.js
+node_modules/
+web/.next/
+web/out/
+
+# Local data
+.DS_Store
+dev/data/
+*.log

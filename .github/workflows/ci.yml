@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+env:
+  # Pinned gno version (gnolang/gno master, 2026-11-27). Bump deliberately.
+  GNO_REF: 9f436b731621c782895e81897f33e265d73afef0
+
+jobs:
+  realm:
+    name: Gno tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: false
+      - name: Install gno
+        run: |
+          git clone https://github.com/gnolang/gno.git "$RUNNER_TEMP/gno"
+          git -C "$RUNNER_TEMP/gno" checkout "$GNO_REF"
+          make -C "$RUNNER_TEMP/gno/gnovm" install
+      - name: Run gno tests
+        working-directory: realm
+        run: gno test ./...
+
+  witness:
+    name: Go tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: false
+      - name: Vet and test
+        working-directory: witness
+        run: |
+          go vet ./...
+          go test ./...
