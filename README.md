@@ -20,3 +20,5 @@ Public memory for what gets deleted. Independent witnesses certify together what
 (cd realm && gno test ./...)
 (cd witness && go test ./...)
 ```
+
+[Live on Onyx testnet](https://onyx.testnets.gno.land/r/g1k69mdwy5cnrxaqwqfkzp7rednzef4x5ccfalv0/stele/v0) · [Deployment guide](docs/DEPLOY.md)
