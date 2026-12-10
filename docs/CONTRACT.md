@@ -36,6 +36,9 @@ Required guard in these three functions, always as a pair:
 // -send ugnot = bond. pubkey: 32-byte Ed25519 key (base64 as a call argument).
 RegisterWitness(cur realm, pubkey [32]byte, operator string)
 
+// Read the registration by public key. false means the key is not registered.
+GetWitness(pubkey [32]byte) (Witness, bool)
+
 // The aggregated receipt, submitted by a single witness.
 SubmitReceipt(cur realm, captureID uint64, windowStart int64,
     textHash [32]byte, rawHash [32]byte, cid string, shortText string,
@@ -54,6 +57,10 @@ ReportEquivocation(cur realm, captureID uint64, windowStart int64,
 ```
 
 Byte arguments are passed as **base64** (`[32]byte` = exactly 44 characters).
+
+`RegisterWitness` requires a direct wallet call and the exact bond in ugnot.
+`GetWitness` returns the depositor (`Owner`), operator name, amount deposited
+(`Bond` in ugnot).
 
 ## Message signed by each witness
 
