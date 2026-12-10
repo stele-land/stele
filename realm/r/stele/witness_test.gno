@@ -2,8 +2,10 @@ package stele
 
 import (
 	"chain"
+	"chain/banker"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -59,6 +61,70 @@ func TestRegisterWitnessRejectsInvalidCalls(cur realm, t *testing.T) {
 	}), "witness registration requires a direct wallet call")
 	if _, exists := GetWitness(key); exists {
 		t.Fatal("an invalid call registered a witness")
+	}
+}
+
+func TestWitnessExitAndWithdrawal(cur realm, t *testing.T) {
+	key := [32]byte{0x38, 0xcc}
+	const deposit = 100_000_000
+	bond := chain.NewCoins(chain.NewCoin("ugnot", deposit))
+	realmAddress := cur.Address()
+	testing.SetOriginCaller(witnessOwner)
+	testing.SetOriginSend(bond)
+	// A real MsgCall credits -send to the realm before entering RegisterWitness.
+	testing.IssueCoins(realmAddress, bond)
+	bank := banker.NewReadonlyBanker()
+	startingBalance := bank.GetCoin(witnessOwner, "ugnot")
+	RegisterWitness(cross(cur), key, "operator")
+	testing.SetOriginSend(nil)
+
+	requireWitnessAbort(t, revive(func() {
+		WithdrawWitnessBond(cross(cur), key)
+	}), "witness bond is not withdrawable yet")
+	testing.SetOriginCaller(otherWallet)
+	requireWitnessAbort(t, revive(func() {
+		RequestWitnessExit(cross(cur), key)
+	}), "witness registration is not owned by caller")
+
+	testing.SetOriginCaller(witnessOwner)
+	exitTime := time.Now().Unix()
+	RequestWitnessExit(cross(cur), key)
+	exiting, exists := GetWitness(key)
+	if !exists || exiting.WithdrawAfter != exitTime+24*60*60 || exiting.Bond != deposit {
+		t.Fatalf("unexpected exiting witness: %v", exiting)
+	}
+	requireWitnessAbort(t, revive(func() {
+		RequestWitnessExit(cross(cur), key)
+	}), "witness exit already requested")
+
+	ctx := testing.GetContext()
+	ctx.Time = time.Unix(exiting.WithdrawAfter-1, 0)
+	testing.SetContext(ctx)
+	requireWitnessAbort(t, revive(func() {
+		WithdrawWitnessBond(cross(cur), key)
+	}), "witness bond is not withdrawable yet")
+	ctx.Time = time.Unix(exiting.WithdrawAfter, 0)
+	testing.SetContext(ctx)
+	testing.SetOriginCaller(otherWallet)
+	requireWitnessAbort(t, revive(func() {
+		WithdrawWitnessBond(cross(cur), key)
+	}), "witness registration is not owned by caller")
+
+	testing.SetOriginCaller(witnessOwner)
+	defer func() { witnessBond = deposit }()
+	witnessBond = deposit * 2
+	WithdrawWitnessBond(cross(cur), key)
+	if _, exists := GetWitness(key); exists {
+		t.Fatal("withdrawal left an entry in the registry")
+	}
+	requireWitnessAbort(t, revive(func() {
+		WithdrawWitnessBond(cross(cur), key)
+	}), "witness registration is not owned by caller")
+	if balance := bank.GetCoin(witnessOwner, "ugnot"); balance != startingBalance+deposit {
+		t.Fatalf("owner balance: got %d, want %d", balance, startingBalance+deposit)
+	}
+	if balance := bank.GetCoin(realmAddress, "ugnot"); balance != 0 {
+		t.Fatalf("realm still holds %d ugnot after withdrawal", balance)
 	}
 }
 

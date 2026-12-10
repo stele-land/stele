@@ -39,6 +39,10 @@ RegisterWitness(cur realm, pubkey [32]byte, operator string)
 // Read the registration by public key. false means the key is not registered.
 GetWitness(pubkey [32]byte) (Witness, bool)
 
+// Direct wallet calls by the wallet that deposited the bond, with no -send.
+RequestWitnessExit(cur realm, pubkey [32]byte)
+WithdrawWitnessBond(cur realm, pubkey [32]byte)
+
 // The aggregated receipt, submitted by a single witness.
 SubmitReceipt(cur realm, captureID uint64, windowStart int64,
     textHash [32]byte, rawHash [32]byte, cid string, shortText string,
@@ -60,7 +64,11 @@ Byte arguments are passed as **base64** (`[32]byte` = exactly 44 characters).
 
 `RegisterWitness` requires a direct wallet call and the exact bond in ugnot.
 `GetWitness` returns the depositor (`Owner`), operator name, amount deposited
-(`Bond` in ugnot).
+(`Bond` in ugnot), and `WithdrawAfter` (Unix seconds, zero for an active witness).
+Requesting exit makes the witness inactive immediately. The bond stays locked
+for 24 hours after the request so evidence of equivocation can still be
+submitted once slashing is implemented. After the delay the depositor can
+withdraw the remaining bond, which removes the registration.
 
 ## Message signed by each witness
 
