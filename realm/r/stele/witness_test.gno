@@ -3,6 +3,8 @@ package stele
 import (
 	"chain"
 	"chain/banker"
+	"crypto/ed25519"
+	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
@@ -13,12 +15,11 @@ const (
 	otherWallet  = address("g1wfjkx6tsd9jkuap3ta047h6lta047h6lkk20gv")
 )
 
-func TestRegisterWitness(cur realm, t *testing.T) {
+func TestGetWitnessAndRejectDuplicate(cur realm, t *testing.T) {
 	key := [32]byte{0x17, 0xaa}
 	operator := strings.Repeat("é", 64)
-	testing.SetOriginCaller(witnessOwner)
-	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", 100_000_000)))
-	RegisterWitness(cross(cur), key, operator)
+	witnesses[key] = Witness{Owner: witnessOwner, Operator: operator, Bond: 100_000_000}
+	defer delete(witnesses, key)
 
 	witness, exists := GetWitness(key)
 	if !exists || witness != (Witness{Owner: witnessOwner, Operator: operator, Bond: 100_000_000}) {
@@ -26,8 +27,9 @@ func TestRegisterWitness(cur realm, t *testing.T) {
 	}
 
 	testing.SetOriginCaller(otherWallet)
+	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", 100_000_000)))
 	requireWitnessAbort(t, revive(func() {
-		RegisterWitness(cross(cur), key, "replacement")
+		RegisterWitness(cross(cur), key, "replacement", [64]byte{})
 	}), "witness key is already registered")
 	if registered, _ := GetWitness(key); registered != witness {
 		t.Fatal("duplicate registration changed the original entry")
@@ -46,21 +48,59 @@ func TestRegisterWitnessRejectsInvalidCalls(cur realm, t *testing.T) {
 	} {
 		testing.SetOriginSend(payment)
 		requireWitnessAbort(t, revive(func() {
-			RegisterWitness(cross(cur), key, "operator")
+			RegisterWitness(cross(cur), key, "operator", [64]byte{})
 		}), "send the exact witness bond in ugnot")
 	}
 	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", 100_000_000)))
 	for _, operator := range []string{strings.Repeat("é", 65), "\xff"} {
 		requireWitnessAbort(t, revive(func() {
-			RegisterWitness(cross(cur), key, operator)
+			RegisterWitness(cross(cur), key, operator, [64]byte{})
 		}), "operator must be valid UTF-8 and at most 64 characters")
 	}
+	requireWitnessAbort(t, revive(func() {
+		RegisterWitness(cross(cur), key, "operator", [64]byte{})
+	}), "invalid witness registration proof")
 	testing.SetRealm(testing.NewCodeRealm("gno.land/r/test/another"))
 	requireWitnessAbort(t, revive(func() {
-		RegisterWitness(cross(cur), key, "operator")
+		RegisterWitness(cross(cur), key, "operator", [64]byte{})
 	}), "witness registration requires a direct wallet call")
 	if _, exists := GetWitness(key); exists {
 		t.Fatal("an invalid call registered a witness")
+	}
+}
+
+func TestRegistrationProofVector(t *testing.T) {
+	const realmPath = "gno.land/r/stele/stele"
+	const operator = "témoin"
+	var key [32]byte
+	var proof [64]byte
+	keyBytes, err := hex.DecodeString("17aa9dd1f4c17864427106d6e1fb716a405b86b74930d654d6d67c9a7bdf96f8")
+	if err != nil || len(keyBytes) != len(key) {
+		t.Fatal("invalid public key fixture")
+	}
+	copy(key[:], keyBytes)
+	proofBytes, err := hex.DecodeString("5b6a7a92d040d6024b9b55a356cbce77fd51397990d5f67c4b558d2909c7860cc3dd4ca105c716ba724af6e0634e0158ed66a483b737cc4b75ada0a800e64208")
+	if err != nil || len(proofBytes) != len(proof) {
+		t.Fatal("invalid proof fixture")
+	}
+	copy(proof[:], proofBytes)
+
+	digest := registrationDigest("dev", realmPath, witnessOwner.String(), operator, key)
+	if got := hex.EncodeToString(digest[:]); got != "aea765155b8148dc790f7559094af50212883831ee25a1f6a044fe999c365bd9" {
+		t.Fatalf("unexpected registration digest: %s", got)
+	}
+	if !ed25519.Verify(key[:], digest[:], proof[:]) {
+		t.Fatal("reference proof rejected")
+	}
+	for _, changed := range [][32]byte{
+		registrationDigest("onyx-1", realmPath, witnessOwner.String(), operator, key),
+		registrationDigest("dev", realmPath+"/v2", witnessOwner.String(), operator, key),
+		registrationDigest("dev", realmPath, otherWallet.String(), operator, key),
+		registrationDigest("dev", realmPath, witnessOwner.String(), "another operator", key),
+	} {
+		if ed25519.Verify(key[:], changed[:], proof[:]) {
+			t.Fatal("proof accepted with altered registration fields")
+		}
 	}
 }
 
@@ -70,13 +110,11 @@ func TestWitnessExitAndWithdrawal(cur realm, t *testing.T) {
 	bond := chain.NewCoins(chain.NewCoin("ugnot", deposit))
 	realmAddress := cur.Address()
 	testing.SetOriginCaller(witnessOwner)
-	testing.SetOriginSend(bond)
-	// A real MsgCall credits -send to the realm before entering RegisterWitness.
+	// Seed a bonded witness independently of the test package's deployment path.
+	witnesses[key] = Witness{Owner: witnessOwner, Operator: "operator", Bond: deposit}
 	testing.IssueCoins(realmAddress, bond)
 	bank := banker.NewReadonlyBanker()
 	startingBalance := bank.GetCoin(witnessOwner, "ugnot")
-	RegisterWitness(cross(cur), key, "operator")
-	testing.SetOriginSend(nil)
 
 	requireWitnessAbort(t, revive(func() {
 		WithdrawWitnessBond(cross(cur), key)

@@ -5,6 +5,9 @@ import (
 	"chain/banker"
 	"chain/runtime"
 	"chain/runtime/unsafe"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/binary"
 	"time"
 	"unicode/utf8"
 )
@@ -26,8 +29,8 @@ type Witness struct {
 	WithdrawAfter int64 // Unix seconds, or zero while active.
 }
 
-// RegisterWitness registers a public key and takes the exact bond in ugnot.
-func RegisterWitness(cur realm, pubkey [32]byte, operator string) {
+// RegisterWitness checks proof of possession and takes the exact bond in ugnot.
+func RegisterWitness(cur realm, pubkey [32]byte, operator string, proof [64]byte) {
 	caller := cur.Previous()
 	if !caller.IsUserCall() {
 		panic("witness registration requires a direct wallet call")
@@ -43,8 +46,23 @@ func RegisterWitness(cur realm, pubkey [32]byte, operator string) {
 	if len(sent) != 1 || sent[0].Denom != witnessBondDenom || sent[0].Amount != witnessBond {
 		panic("send the exact witness bond in ugnot")
 	}
+	digest := registrationDigest(runtime.ChainID(), cur.PkgPath(), caller.Address().String(), operator, pubkey)
+	if !ed25519.Verify(pubkey[:], digest[:], proof[:]) {
+		panic("invalid witness registration proof")
+	}
 	runtime.AssertOriginCall()
 	witnesses[pubkey] = Witness{Owner: caller.Address(), Operator: operator, Bond: sent[0].Amount}
+}
+
+// registrationDigest encodes the proof of possession message from CONTRACT.md.
+func registrationDigest(chainID, realmPath, owner, operator string, pubkey [32]byte) [32]byte {
+	message := []byte("stele/register/v1")
+	for _, field := range []string{chainID, realmPath, owner, operator} {
+		message = binary.BigEndian.AppendUint32(message, uint32(len(field)))
+		message = append(message, []byte(field)...)
+	}
+	message = append(message, pubkey[:]...)
+	return sha256.Sum256(message)
 }
 
 // GetWitness returns the public registration and whether it exists.
