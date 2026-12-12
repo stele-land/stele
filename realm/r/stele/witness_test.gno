@@ -13,7 +13,33 @@ import (
 const (
 	witnessOwner = address("g1wdjkuer9wgc47h6lta047h6lta047h6l56jtjc")
 	otherWallet  = address("g1wfjkx6tsd9jkuap3ta047h6lta047h6lkk20gv")
+
+	registrationChainID  = "dev"
+	registrationRealm    = "gno.land/r/stele/stele"
+	registrationOperator = "témoin"
 )
+
+func TestRegisterWitnessWithProof(cur realm, t *testing.T) {
+	if cur.PkgPath() != registrationRealm {
+		t.Skip("the registration proof vector is signed for " + registrationRealm)
+	}
+	key, proof := registrationProofFixture(t)
+	defer delete(witnesses, key)
+
+	const deposit = 100_000_000
+	ctx := testing.GetContext()
+	ctx.ChainID = registrationChainID
+	testing.SetContext(ctx)
+	testing.SetOriginCaller(witnessOwner)
+	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", deposit)))
+
+	RegisterWitness(cross(cur), key, registrationOperator, proof)
+
+	want := Witness{Owner: witnessOwner, Operator: registrationOperator, Bond: deposit}
+	if got, exists := GetWitness(key); !exists || got != want {
+		t.Fatalf("GetWitness: got %v (exists: %v), want %v", got, exists, want)
+	}
+}
 
 func TestGetWitnessAndRejectDuplicate(cur realm, t *testing.T) {
 	key := [32]byte{0x17, 0xaa}
@@ -70,8 +96,28 @@ func TestRegisterWitnessRejectsInvalidCalls(cur realm, t *testing.T) {
 }
 
 func TestRegistrationProofVector(t *testing.T) {
-	const realmPath = "gno.land/r/stele/stele"
-	const operator = "témoin"
+	key, proof := registrationProofFixture(t)
+	digest := registrationDigest(registrationChainID, registrationRealm, witnessOwner.String(), registrationOperator, key)
+	if got := hex.EncodeToString(digest[:]); got != "aea765155b8148dc790f7559094af50212883831ee25a1f6a044fe999c365bd9" {
+		t.Fatalf("unexpected registration digest: %s", got)
+	}
+	if !ed25519.Verify(key[:], digest[:], proof[:]) {
+		t.Fatal("reference proof rejected")
+	}
+	for _, changed := range [][32]byte{
+		registrationDigest("onyx-1", registrationRealm, witnessOwner.String(), registrationOperator, key),
+		registrationDigest(registrationChainID, registrationRealm+"/v2", witnessOwner.String(), registrationOperator, key),
+		registrationDigest(registrationChainID, registrationRealm, otherWallet.String(), registrationOperator, key),
+		registrationDigest(registrationChainID, registrationRealm, witnessOwner.String(), "another operator", key),
+	} {
+		if ed25519.Verify(key[:], changed[:], proof[:]) {
+			t.Fatal("proof accepted with altered registration fields")
+		}
+	}
+}
+
+func registrationProofFixture(t *testing.T) ([32]byte, [64]byte) {
+	t.Helper()
 	var key [32]byte
 	var proof [64]byte
 	keyBytes, err := hex.DecodeString("17aa9dd1f4c17864427106d6e1fb716a405b86b74930d654d6d67c9a7bdf96f8")
@@ -84,24 +130,7 @@ func TestRegistrationProofVector(t *testing.T) {
 		t.Fatal("invalid proof fixture")
 	}
 	copy(proof[:], proofBytes)
-
-	digest := registrationDigest("dev", realmPath, witnessOwner.String(), operator, key)
-	if got := hex.EncodeToString(digest[:]); got != "aea765155b8148dc790f7559094af50212883831ee25a1f6a044fe999c365bd9" {
-		t.Fatalf("unexpected registration digest: %s", got)
-	}
-	if !ed25519.Verify(key[:], digest[:], proof[:]) {
-		t.Fatal("reference proof rejected")
-	}
-	for _, changed := range [][32]byte{
-		registrationDigest("onyx-1", realmPath, witnessOwner.String(), operator, key),
-		registrationDigest("dev", realmPath+"/v2", witnessOwner.String(), operator, key),
-		registrationDigest("dev", realmPath, otherWallet.String(), operator, key),
-		registrationDigest("dev", realmPath, witnessOwner.String(), "another operator", key),
-	} {
-		if ed25519.Verify(key[:], changed[:], proof[:]) {
-			t.Fatal("proof accepted with altered registration fields")
-		}
-	}
+	return key, proof
 }
 
 func TestWitnessExitAndWithdrawal(cur realm, t *testing.T) {
