@@ -33,8 +33,15 @@ Required guard in these three functions, always as a pair:
 ## Witness-facing functions
 
 ```go
-// -send ugnot = bond. pubkey: 32-byte Ed25519 key (base64 as a call argument).
-RegisterWitness(cur realm, pubkey [32]byte, operator string)
+// -send ugnot = bond. proof is the witness's Ed25519 registration signature.
+RegisterWitness(cur realm, pubkey [32]byte, operator string, proof [64]byte)
+
+// Read the registration by public key. false means the key is not registered.
+GetWitness(pubkey [32]byte) (Witness, bool)
+
+// Direct wallet calls by the wallet that deposited the bond, with no -send.
+RequestWitnessExit(cur realm, pubkey [32]byte)
+WithdrawWitnessBond(cur realm, pubkey [32]byte)
 
 // The aggregated receipt, submitted by a single witness.
 SubmitReceipt(cur realm, captureID uint64, windowStart int64,
@@ -53,7 +60,39 @@ ReportEquivocation(cur realm, captureID uint64, windowStart int64,
 // version: textHash (32) || rawHash (32) || cid length (2, big-endian) || cid || signature (64)
 ```
 
-Byte arguments are passed as **base64** (`[32]byte` = exactly 44 characters).
+Byte arguments are passed as **base64** (`[32]byte` = 44 characters,
+`[64]byte` = 88 characters, including padding).
+
+`RegisterWitness` requires a direct wallet call and the exact bond in ugnot.
+`GetWitness` returns the depositor (`Owner`), operator name, amount deposited
+(`Bond` in ugnot), and `WithdrawAfter` (Unix seconds, zero for an active witness).
+Requesting exit makes the witness inactive immediately. The bond stays locked
+for 24 hours after the request so evidence of equivocation can still be
+submitted once slashing is implemented. After the delay the depositor can
+withdraw the remaining bond, which removes the registration.
+
+### Witness registration proof
+
+The witness signs `sha256(message)` with its Ed25519 private key. Concatenate
+the ASCII prefix `stele/register/v1`, the chain ID, the full deployed realm path,
+the depositor's canonical Bech32 wallet address, the operator name, and the raw
+32-byte witness public key, in that order. Each of the four string fields after
+the prefix is UTF-8 bytes preceded by its byte length as a 4-byte big-endian
+unsigned integer. The prefix and public key have no length prefix.
+
+The realm uses its own chain ID and deployed path, and the address of the
+wallet making the call. A proof for a different wallet, chain, realm, key, or
+operator is invalid. The Go witness can compute the digest with
+`attest.RegistrationDigest`.
+
+Registration test vector using the test key below:
+`chainID = "dev"`, `realmPath = "gno.land/r/stele/stele"`,
+`owner = "g1wdjkuer9wgc47h6lta047h6lta047h6l56jtjc"`, `operator = "témoin"`.
+
+| Value | Expected hex |
+|---|---|
+| Digest | `aea765155b8148dc790f7559094af50212883831ee25a1f6a044fe999c365bd9` |
+| Proof | `5b6a7a92d040d6024b9b55a356cbce77fd51397990d5f67c4b558d2909c7860cc3dd4ca105c716ba724af6e0634e0158ed66a483b737cc4b75ada0a800e64208` |
 
 ## Message signed by each witness
 
