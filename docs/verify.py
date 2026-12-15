@@ -13,10 +13,13 @@ import struct
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 
 ED25519_DER_PREFIX = bytes.fromhex("302a300506032b6570032100")
 CID_PREFIX = bytes([0x01, 0x55, 0x12, 0x20])
+PAGE = 100
+MAX_IPFS_TEXT = 1 << 20
 
 
 def qeval(rpc, realm, expr):
@@ -99,7 +102,29 @@ def parse(line):
             "att": [(att[i:i + 32], att[i + 32:i + 96]) for i in range(0, len(att), 96)]}
 
 
+def read_receipts(fetch_page):
+    """Read every receipt, one page at a time. fetch_page(after) returns the
+    lines with a window after `after`. Windows must strictly increase within
+    and across pages, so a node that repeats a page can't loop forever."""
+    receipts, after = [], 0
+    while True:
+        page = [parse(l) for l in fetch_page(after).split("\n") if l]
+        for r in page:
+            if r["window"] <= after:
+                raise SystemExit(f"receipt window {r['window']} is not after {after}: "
+                                 "the node returned receipts out of order or repeated a page")
+            after = r["window"]
+        receipts += page
+        if len(page) < PAGE:
+            return receipts
+
+
+VERIFIED, NO_TEXT, FAILED = "verified", "text unavailable", "FAILED"
+
+
 def check(a, r, text_of):
+    """Returns VERIFIED, FAILED, or NO_TEXT when the signatures hold but the
+    text could not be fetched to compare with its hash."""
     msg = message(a.chain_id, a.realm, a.capture, r["window"], r["status"], r["norm"], r["hash"])
     digest = hashlib.sha256(msg).digest()
     signers = {pk for pk, sig in r["att"] if ed25519_ok(a.openssl, pk, digest, sig)}
@@ -107,12 +132,15 @@ def check(a, r, text_of):
     print(f"window {r['window']} status {r['status']}: {len(signers)}/{len(r['att'])} valid signatures, quorum {a.k}: {'ok' if ok else 'FAILED'}")
     for pk, _ in r["att"]:
         print(f"  witness {pk.hex()}")
-    if r["status"] == 1:
-        text = text_of(r)
-        good = hashlib.sha256(text).digest() == r["hash"]
-        ok = ok and good
-        print(f"  text: {len(text)} bytes, hash {'ok' if good else 'MISMATCH'}")
-    return ok
+    if r["status"] != 1:
+        return VERIFIED if ok else FAILED
+    text, why = text_of(r)
+    if text is None:
+        print(f"  text: unavailable ({why}), hash not checked")
+        return NO_TEXT if ok else FAILED
+    good = hashlib.sha256(text).digest() == r["hash"]
+    print(f"  text: {len(text)} bytes, hash {'ok' if good else 'MISMATCH'}")
+    return VERIFIED if ok and good else FAILED
 
 
 def main():
@@ -126,28 +154,30 @@ def main():
     p.add_argument("--openssl", default="openssl", help="OpenSSL 3 or later")
     a = p.parse_args()
 
-    receipts, after = [], 0
-    while True:
-        out = qeval(a.rpc, a.realm, f"Receipts({a.capture}, {after}, 100)")
-        page = [parse(l) for l in out.split("\n") if l]
-        receipts += page
-        if len(page) < 100:
-            break
-        after = page[-1]["window"]
+    receipts = read_receipts(
+        lambda after: qeval(a.rpc, a.realm, f"Receipts({a.capture}, {after}, {PAGE})"))
 
     def text_of(r):
         if r["on_chain"]:
-            return qeval(a.rpc, a.realm, f"ReceiptText({a.capture}, {r['window']})").encode()
+            return qeval(a.rpc, a.realm, f"ReceiptText({a.capture}, {r['window']})").encode(), ""
         req = urllib.request.Request(f"{a.gateway}/ipfs/{cid(r['hash'])}?format=raw",
                                      headers={"Accept": "application/vnd.ipld.raw"})
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            return resp.read(1 << 20)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                text = resp.read(MAX_IPFS_TEXT + 1)
+        except (urllib.error.URLError, OSError) as e:
+            return None, f"IPFS: {e}"
+        if len(text) > MAX_IPFS_TEXT:
+            return None, "larger than 1 MiB, only its hash is on record"
+        return text, ""
 
     if not receipts:
         raise SystemExit(f"capture {a.capture} has no certified receipt")
     results = [check(a, r, text_of) for r in receipts]
-    print(f"{sum(results)}/{len(results)} receipts verified")
-    sys.exit(0 if all(results) else 1)
+    counts = {v: results.count(v) for v in (VERIFIED, NO_TEXT, FAILED)}
+    print(f"{counts[VERIFIED]}/{len(results)} receipts fully verified, "
+          f"{counts[NO_TEXT]} with signatures valid but text unavailable, {counts[FAILED]} failed")
+    sys.exit(1 if counts[FAILED] else 2 if counts[NO_TEXT] else 0)
 
 
 if __name__ == "__main__":

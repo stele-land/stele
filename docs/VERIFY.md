@@ -10,7 +10,7 @@ You need Python 3 and OpenSSL 3 or later for Ed25519 (`openssl version`; I teste
 python3 docs/verify.py --realm gno.land/r/<deployer>/stele/v2 --capture 42
 ```
 
-For each certified receipt of capture 42 it prints the window, the status, how many signatures are valid, the witness keys, and whether the text matches its hash. It exits with `1` if anything fails. Options: `--rpc` and `--chain-id` (Onyx by default), `--k` (quorum, 3), `--gateway` (any IPFS gateway), `--openssl` (path to OpenSSL 3 or later).
+For each certified receipt of capture 42 it prints the window, the status, how many signatures are valid, the witness keys, and whether the text matches its hash. It exits with `0` when every receipt is fully verified, `1` if any signature, quorum or text hash fails, and `2` when the signatures hold but some text could not be fetched (an IPFS gateway down, or a text over 1 MiB that only has its hash on record). Those receipts are listed as "text unavailable", never as verified. Options: `--rpc` and `--chain-id` (Onyx by default), `--k` (quorum, 3), `--gateway` (any IPFS gateway), `--openssl` (path to OpenSSL 3 or later).
 
 ## What it checks
 
