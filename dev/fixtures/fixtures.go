@@ -126,6 +126,10 @@ func (s *Server) Set(ctx context.Context, f Fixture) error {
 	if err != nil || !strings.HasPrefix(u.Path, "/") || u.Path == control || u.Host != "" || u.Fragment != "" {
 		return fmt.Errorf("path %q: must be an absolute path, other than %s", f.Path, control)
 	}
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return fmt.Errorf("path %q: query: %w", f.Path, err)
+	}
 	if f.Status != 0 && (f.Status < 200 || f.Status > 599) {
 		return fmt.Errorf("status %d", f.Status)
 	}
@@ -138,7 +142,7 @@ func (s *Server) Set(ctx context.Context, f Fixture) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, c := range clients {
-		e := entry{path: u.Path, query: u.Query(), client: c, fix: f}
+		e := entry{path: u.Path, query: query, client: c, fix: f}
 		s.entries[e.key()] = e
 	}
 	return nil

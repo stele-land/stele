@@ -97,6 +97,12 @@ func TestQueryMatch(t *testing.T) {
 	if code, _, _ := get(t, s, "10.0.0.1", "/tweet-result?id=11&lang=en"); code != http.StatusNotFound {
 		t.Errorf("other post: %d", code)
 	}
+	if code := post(t, s, `{"path":"/x?id=%ZZ","body":"catch-all"}`); code != http.StatusBadRequest {
+		t.Errorf("malformed query accepted: %d", code)
+	}
+	if code, _, _ := get(t, s, "10.0.0.1", "/x?id=10"); code != http.StatusNotFound {
+		t.Errorf("malformed fixture matched /x?id=10: %d", code)
+	}
 	post(t, s, `{"path":"/tweet-result?id=10&token=4abc","body":"ambiguous"}`)
 	if code, _, _ := get(t, s, "10.0.0.1", "/tweet-result?id=10&lang=en&token=4abc"); code != http.StatusInternalServerError {
 		t.Errorf("two equal fixtures: %d", code)
