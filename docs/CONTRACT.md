@@ -225,6 +225,14 @@ any invalid block, including extras beyond k. The realm admits at most n
 active witness keys. Requesting exit frees a seat immediately, even while
 the bond is locked.
 
+**Demo limitations.** The threshold counts distinct bonded keys. A single
+wallet can register several keys and reach the threshold alone. Operator names
+are self-reported, so the signatures do not establish operator independence.
+An offline witness keeps its seat until its owner requests exit. If three of
+five witnesses go offline, the remaining two cannot certify receipts and a
+full committee cannot admit replacements. The current realm has no eviction
+mechanism or admin call to change k and n after deployment.
+
 **Windows.** `windowStart` is a multiple of the capture window. The realm
 accepts a receipt only if:
 

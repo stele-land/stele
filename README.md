@@ -2,7 +2,10 @@
 
 **Public memory for what gets deleted.** Independent witnesses certify together what a web page or a post said, and the proof stays on gno.land after the author deletes or rewrites it. Anyone can check a receipt without trusting us.
 
-> Work in progress for the Gnome Tavern hackathon.
+> Work in progress for the Gnome Tavern hackathon. The demo counts distinct
+> bonded keys. One wallet can control multiple keys, so a quorum alone does
+> not establish that the operators are independent. See the
+> [committee limitations](docs/CONTRACT.md#receipts).
 
 ## The problem
 
