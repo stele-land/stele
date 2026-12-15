@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { normalized, receipt } from "@/lib/data";
+import { sha256Hex } from "@/lib/normalize";
+import { EXAMPLE_CAPTURE } from "@/lib/site";
 
-const EXAMPLE_URL = "https://x.com/harbor_council/status/1867204415820392448";
-const EXAMPLE_POST = "We will keep the night ferry running all winter. No cuts.";
+const EXAMPLE = receipt(EXAMPLE_CAPTURE)!;
+const EXAMPLE_URL = EXAMPLE.url;
+const EXAMPLE_TEXT = normalized(EXAMPLE, EXAMPLE.checks[0].text ?? "");
 
 type Line = { at: number; who: string; text: string; tone?: "ok" | "bad" | "dim" };
 
@@ -24,11 +28,6 @@ const LINES: Line[] = [
 const CERTIFIED = 3500;
 const DELETED = 5600;
 const END = 6400;
-
-async function sha256(text: string): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 function stamp(base: Date, ms: number): string {
   return new Date(base.getTime() + ms).toISOString().slice(11, 23);
@@ -73,7 +72,7 @@ export function Console() {
 
   useEffect(() => {
     const isExample = target === EXAMPLE_URL;
-    sha256(isExample ? EXAMPLE_POST : target).then(setHash);
+    sha256Hex(isExample ? EXAMPLE_TEXT : target).then(setHash);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setT(END);
       return;
@@ -121,9 +120,9 @@ export function Console() {
           <section className="pane source" aria-label="The source on the web">
             <p className="pane-label">On the web</p>
             <div className="post" data-deleted={deleted}>
-              <p className="post-who">{isExample ? "@harbor_council" : host}</p>
+              <p className="post-who">{isExample ? EXAMPLE.source : host}</p>
               {isExample ? (
-                <p className="post-text">{EXAMPLE_POST}</p>
+                <p className="post-text">{EXAMPLE.checks[0].text}</p>
               ) : (
                 <p className="post-text post-url">{target}</p>
               )}

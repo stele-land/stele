@@ -9,10 +9,9 @@ import {
   current,
   lastText,
   receipt,
-  textCid,
-  textHash,
 } from "@/lib/data";
-import { REALM_PATH } from "@/lib/site";
+import { textCid, textHash } from "@/lib/hash";
+import { REALM_PATH, verifyCommand } from "@/lib/site";
 
 export function generateStaticParams() {
   return RECEIPTS.map((r) => ({ id: String(r.id) }));
@@ -164,7 +163,11 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
           The script rebuilds the message each witness signed, checks the signatures and the quorum, then checks the
           text against its hash. <a href="/verify">How it works →</a>
         </p>
-        <CopyCommand command={`python3 docs/verify.py --realm ${REALM_PATH} --capture ${r.id}`} />
+        <CopyCommand command={verifyCommand(r.id)} />
+        <p className="fineprint">
+          Receipt #{r.id} is an example, so this command finds it only once real receipts exist. Use the number of
+          the receipt you want to check.
+        </p>
       </section>
     </main>
   );

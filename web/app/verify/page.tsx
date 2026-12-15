@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { CopyCommand } from "../CopyCommand";
 import { GnowebLink } from "../SiteChrome";
-import { REALM_PATH, REPO } from "@/lib/site";
+import { EXAMPLE_CAPTURE, REPO, verifyCommand } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Verify a receipt yourself | Stele" };
 
@@ -38,9 +38,10 @@ export default function VerifyPage() {
         <GnowebLink />
       </div>
 
-      <CopyCommand command={`python3 docs/verify.py --realm ${REALM_PATH} --capture 42`} />
+      <CopyCommand command={verifyCommand()} />
       <p className="fineprint">
-        The script lives in the <a href={REPO}>repository</a>, with a step-by-step guide in docs/VERIFY.md.
+        Capture {EXAMPLE_CAPTURE} is an example: replace it with the number shown on the receipt. The script lives in
+        the <a href={REPO}>repository</a>, with a step-by-step guide in docs/VERIFY.md.
       </p>
 
       <ol className="verify-steps">

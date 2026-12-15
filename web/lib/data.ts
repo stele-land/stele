@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { normalizedText, type SourceKind } from "./normalize.ts";
 
 export type Status = "available" | "deleted" | "modified" | "account";
 
@@ -11,7 +11,7 @@ export type Check = {
 
 export type Receipt = {
   id: number;
-  kind: "post" | "page";
+  kind: SourceKind;
   source: string;
   url: string;
   list?: number;
@@ -129,35 +129,8 @@ export function current(r: Receipt): Check {
   return r.checks[r.checks.length - 1];
 }
 
-function handle(r: Receipt): string {
-  return r.source.replace(/^@/, "");
-}
-
 export function normalized(r: Receipt, text: string): string {
-  return r.kind === "post" ? `@${handle(r)}\n${text}` : text;
-}
-
-export function textHash(r: Receipt, text: string): string {
-  return createHash("sha256").update(normalized(r, text)).digest("hex");
-}
-
-const B32 = "abcdefghijklmnopqrstuvwxyz234567";
-
-export function textCid(hashHex: string): string {
-  const bytes = Buffer.concat([Buffer.from([0x01, 0x55, 0x12, 0x20]), Buffer.from(hashHex, "hex")]);
-  let bits = 0;
-  let value = 0;
-  let out = "";
-  for (const b of bytes) {
-    value = (value << 8) | b;
-    bits += 8;
-    while (bits >= 5) {
-      out += B32[(value >>> (bits - 5)) & 31];
-      bits -= 5;
-    }
-  }
-  if (bits > 0) out += B32[(value << (5 - bits)) & 31];
-  return "b" + out;
+  return normalizedText(r.kind, r.source, text);
 }
 
 export const STATUS_LABEL: Record<Status, string> = {

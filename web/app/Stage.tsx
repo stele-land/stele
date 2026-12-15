@@ -1,32 +1,32 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { normalized, receipt } from "@/lib/data";
+import { sha256Hex } from "@/lib/normalize";
+import { REALM_SHORT } from "@/lib/site";
 
-type Example = { source: string; kind: string; text: string; gone: string; recorded: string };
+type Example = { id: number; source: string; kind: string; text: string; normalized: string; gone: string; recorded: string };
 
-const EXAMPLES: Example[] = [
-  {
-    source: "@harbor_council",
-    kind: "Post on X",
-    text: "We will keep the night ferry running all winter.",
-    gone: "Deleted by the author",
-    recorded: "12 Dec 2026, 09:05 UTC",
-  },
-  {
-    source: "northwind-energy.com/pledge",
-    kind: "Web page",
-    text: "We will be carbon neutral by 2030.",
-    gone: "Page rewritten, target removed",
-    recorded: "3 Nov 2026, 14:20 UTC",
-  },
-  {
-    source: "@lakeside_mayor",
-    kind: "Post on X",
-    text: "The tap water is safe to drink.",
-    gone: "Deleted by the author",
-    recorded: "28 Oct 2026, 18:45 UTC",
-  },
-];
+const GONE: Record<number, string> = {
+  42: "Deleted by the author",
+  43: "Page rewritten, target removed",
+  45: "Deleted by the author",
+};
+
+const EXAMPLES: Example[] = [42, 43, 45].map((id) => {
+  const r = receipt(id)!;
+  const first = r.checks[0];
+  const text = first.text ?? "";
+  return {
+    id,
+    source: r.source,
+    kind: r.kind === "post" ? "Post on X" : "Web page",
+    text,
+    normalized: normalized(r, text),
+    gone: GONE[id],
+    recorded: first.at,
+  };
+});
 
 const HOLD = 1400;
 const PER_CHAR = 42;
@@ -42,11 +42,6 @@ function timeline(e: Example) {
   return { erased, record, end: end + FADE };
 }
 
-async function sha256(text: string): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 export function Stage() {
   const [index, setIndex] = useState(0);
   const [t, setT] = useState(0);
@@ -54,7 +49,7 @@ export function Stage() {
   const [hashes, setHashes] = useState<string[]>([]);
 
   useEffect(() => {
-    Promise.all(EXAMPLES.map((e) => sha256(e.text))).then(setHashes);
+    Promise.all(EXAMPLES.map((e) => sha256Hex(e.normalized))).then(setHashes);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setStill(true);
       return;
@@ -101,7 +96,7 @@ export function Stage() {
             {isGone ? ex.gone : "Live"}
           </span>
           <span className="stage-gno" data-on={marks >= 3}>
-            Carved on gno.land · receipt #{42 + index}
+            Carved on gno.land · receipt #{ex.id}
           </span>
         </span>
       </div>
@@ -130,7 +125,7 @@ export function Stage() {
         </span>
         <span className="stage-hash">sha256 {hash ? `${hash.slice(0, 8)}…${hash.slice(-4)}` : ""}</span>
         <span className="stage-realm">
-          carved in <b>gno.land/r/stele</b>
+          carved in <b>{REALM_SHORT}</b>
         </span>
       </figcaption>
 

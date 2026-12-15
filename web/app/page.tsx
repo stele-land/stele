@@ -3,7 +3,7 @@ import { Console } from "./Console";
 import { CopyCommand } from "./CopyCommand";
 import { Feed } from "./Feed";
 import { feedItems } from "@/lib/data";
-import { PARAMS, REALM_PATH } from "@/lib/site";
+import { EXAMPLE_CAPTURE, PARAMS, verifyCommand } from "@/lib/site";
 import { Stage } from "./Stage";
 import { Steps } from "./Steps";
 
@@ -113,7 +113,8 @@ export default function Home() {
             The script rebuilds the signed message, checks each signature and the quorum, then the text against
             its hash. Python and OpenSSL, nothing from us.
           </p>
-          <CopyCommand command={`python3 docs/verify.py --realm ${REALM_PATH} --capture 42`} />
+          <CopyCommand command={verifyCommand()} />
+          <p className="fineprint">Capture {EXAMPLE_CAPTURE} is an example: use the number shown on a receipt.</p>
         </section>
       </main>
 
