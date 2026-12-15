@@ -37,13 +37,17 @@ fi
 realm_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../realm/r/stele" && pwd)
 rpc=https://rpc.onyx.testnets.gno.land:443
 package_path="gno.land/r/$DEPLOYER_ADDRESS/stele/$1"
-package_dir=$(mktemp -d)
-trap 'rm -rf -- "$package_dir"' EXIT
+workspace=$(mktemp -d)
+trap 'rm -rf -- "$workspace"' EXIT
+package_dir="$workspace/stele"
+mkdir "$package_dir"
+touch "$workspace/gnowork.toml"
+cp -R "$realm_dir/../../p/attest" "$workspace/attest"
 
 cp "$realm_dir"/*.gno "$package_dir/"
 sed "s|^module = .*|module = \"$package_path\"|" \
   "$realm_dir/gnomod.toml" > "$package_dir/gnomod.toml"
-(cd "$package_dir" && gno test .)
+(cd "$workspace" && gno test ./...)
 rm -f -- "$package_dir"/*_test.gno
 
 gnokey maketx addpkg -pkgpath "$package_path" -pkgdir "$package_dir" \

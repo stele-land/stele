@@ -23,7 +23,9 @@ choose a new suffix such as `v1`.
 ./dev/deploy-onyx.sh v0 --broadcast
 ```
 
-The script tests a temporary copy of the realm before calling `addpkg`. Onyx
+The realm imports `gno.land/p/stele/attest`. Publish the matching version of
+`realm/p/attest` at that path on Onyx before deploying the realm. The script
+tests both packages in a temporary workspace and submits only the realm. Onyx
 checks the transaction during simulation. The local test checks the Gno code.
 Onyx parks a newly submitted package until its approver enables it. Use the
 package path printed by the script to check its status and render.
