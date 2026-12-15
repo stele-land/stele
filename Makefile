@@ -13,3 +13,7 @@ down:
 
 logs:
 	$(COMPOSE) logs -f
+
+.PHONY: gas
+gas:
+	python3 dev/gas.py

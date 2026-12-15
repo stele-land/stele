@@ -27,6 +27,8 @@ jobs:
       - name: Run gno tests
         working-directory: realm
         run: gno test ./...
+      - name: Report signature and quorum gas
+        run: make gas
 
   witness:
     name: Go tests
