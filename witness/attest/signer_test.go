@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -56,7 +57,10 @@ func TestSignContractVectors(t *testing.T) {
 }
 
 func TestSignerRegistrationProof(t *testing.T) {
-	proof := testSigner(t, 1).RegistrationProof(testOwner, "témoin")
+	proof, err := testSigner(t, 1).RegistrationProof(testOwner, "témoin")
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := "5b6a7a92d040d6024b9b55a356cbce77fd51397990d5f67c4b558d2909c7860cc3dd4ca105c716ba724af6e0634e0158ed66a483b737cc4b75ada0a800e64208"
 	if got := hex.EncodeToString(proof[:]); got != want {
 		t.Fatalf("unexpected proof %s", got)
@@ -87,7 +91,10 @@ func TestRealmFixturesComeFromSigner(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		proof := s.RegistrationProof(testOwner, "témoin")
+		proof, err := s.RegistrationProof(testOwner, "témoin")
+		if err != nil {
+			t.Fatal(err)
+		}
 		got := hex.EncodeToString(block[:32]) + hex.EncodeToString(proof[:]) + hex.EncodeToString(block[32:])
 		if got != fixture[1] {
 			t.Fatalf("witness %d: signer output differs from the realm fixture", i+1)
@@ -146,5 +153,26 @@ func TestKeyFile(t *testing.T) {
 	}
 	if _, err := LoadSigner(bad, testChainID, testRealm); err == nil {
 		t.Fatal("loaded a malformed key file")
+	}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadSigner(dir, testChainID, testRealm); err == nil {
+		t.Fatal("loaded a directory as a key file")
+	}
+}
+
+func TestRegistrationProofRejectsInvalidOperators(t *testing.T) {
+	s := testSigner(t, 1)
+	for _, operator := range []string{strings.Repeat("é", MaxOperatorLength), ""} {
+		if _, err := s.RegistrationProof(testOwner, operator); err != nil {
+			t.Fatalf("rejected operator %q: %v", operator, err)
+		}
+	}
+	for _, operator := range []string{strings.Repeat("a", MaxOperatorLength+1), "t\xe9moin"} {
+		if _, err := s.RegistrationProof(testOwner, operator); err == nil {
+			t.Fatalf("accepted operator %q", operator)
+		}
 	}
 }

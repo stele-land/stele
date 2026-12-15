@@ -7,14 +7,19 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // AttestationSize is the size of one block of SubmitReceipt attestations:
 // the witness public key, then its signature.
 const AttestationSize = 32 + 64
+
+// MaxOperatorLength is the longest operator name RegisterWitness accepts, in characters.
+const MaxOperatorLength = 64
 
 // Receipt is what a witness saw for one capture in one window.
 type Receipt struct {
@@ -55,14 +60,22 @@ func NewSigner(seed []byte, chainID, realmPath string) (*Signer, error) {
 // LoadSigner reads a key file written by WriteKeyFile: the hex Ed25519 seed
 // on one line. It refuses a file that other users can access.
 func LoadSigner(path, chainID, realmPath string) (*Signer, error) {
-	info, err := os.Stat(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("key file %s is not a regular file", path)
 	}
 	if info.Mode().Perm()&0o077 != 0 {
 		return nil, fmt.Errorf("key file %s is accessible to other users: run chmod 600 %s", path, path)
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := io.ReadAll(io.LimitReader(f, 1024))
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +134,10 @@ func (s *Signer) Sign(r Receipt) ([AttestationSize]byte, error) {
 
 // RegistrationProof signs the proof of possession for RegisterWitness. owner
 // is the address of the wallet that deposits the bond.
-func (s *Signer) RegistrationProof(owner, operator string) [64]byte {
+func (s *Signer) RegistrationProof(owner, operator string) ([64]byte, error) {
+	if !utf8.ValidString(operator) || utf8.RuneCountInString(operator) > MaxOperatorLength {
+		return [64]byte{}, fmt.Errorf("operator must be valid UTF-8 and at most %d characters", MaxOperatorLength)
+	}
 	digest := RegistrationDigest(s.ChainID, s.RealmPath, owner, operator, s.PublicKey())
-	return [64]byte(ed25519.Sign(s.key, digest[:]))
+	return [64]byte(ed25519.Sign(s.key, digest[:])), nil
 }

@@ -70,7 +70,10 @@ func proof(args []string) error {
 		return err
 	}
 	pubkey := s.PublicKey()
-	p := s.RegistrationProof(*owner, *operator)
+	p, err := s.RegistrationProof(*owner, *operator)
+	if err != nil {
+		return err
+	}
 	fmt.Printf("pubkey %s\nproof  %s\n", hex.EncodeToString(pubkey[:]), hex.EncodeToString(p[:]))
 	return nil
 }
