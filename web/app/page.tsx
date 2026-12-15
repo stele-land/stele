@@ -2,41 +2,14 @@ import { CaptureForm } from "./CaptureForm";
 import { Console } from "./Console";
 import { CopyCommand } from "./CopyCommand";
 import { Feed } from "./Feed";
+import { feedItems } from "@/lib/data";
+import { PARAMS, REALM_PATH } from "@/lib/site";
 import { Stage } from "./Stage";
 import { Steps } from "./Steps";
-
-const REPO = "https://github.com/stele-land/stele";
-const REALM = "https://onyx.testnets.gno.land/r/g1k69mdwy5cnrxaqwqfkzp7rednzef4x5ccfalv0/stele/v2";
-
-function Mark() {
-  return (
-    <svg width="16" height="20" viewBox="0 0 16 20" aria-hidden="true">
-      <path d="M1 19.5V8a7 7 0 0 1 14 0v11.5Z" fill="currentColor" />
-      <path d="M4.5 11h7M4.5 14h7" stroke="#000" strokeWidth="1.4" />
-    </svg>
-  );
-}
 
 export default function Home() {
   return (
     <>
-      <header className="nav">
-        <div className="wrap nav-in">
-          <a className="brand" href="/">
-            <Mark />
-            Stele
-          </a>
-          <nav aria-label="Main">
-            <a href="#how">How it works</a>
-            <a href="#feed">Feed</a>
-            <a href="#verify">Verify</a>
-            <a href={REPO}>GitHub</a>
-            <a className="nav-gno" href={REALM}>
-              Built on gno.land
-            </a>
-          </nav>
-        </div>
-      </header>
 
       <main>
         <section className="hero">
@@ -66,8 +39,10 @@ export default function Home() {
           <p className="lead">
             Every deletion and every rewrite, next to what was said before, with the witnesses who signed it.
           </p>
-          <Feed />
-          <p className="console-caption">Examples: the accounts, pages and posts are made up.</p>
+          <Feed items={feedItems()} />
+          <p className="console-caption">
+            Examples: the accounts, pages and posts are made up. <a href="/feed">Open the full feed →</a>
+          </p>
         </section>
 
         <section className="wrap section" id="demo" aria-labelledby="demo-title">
@@ -105,29 +80,43 @@ export default function Home() {
           </dl>
         </section>
 
+        <section className="wrap section" aria-labelledby="join-title">
+          <h2 id="join-title">Take part</h2>
+          <div className="cta-grid">
+            <a className="cta" href="/watchlists">
+              <h3>Start a watchlist</h3>
+              <p>
+                Pages and X accounts checked on a schedule. Anyone can create one and add GNOT to its pot to pay the
+                witnesses.
+              </p>
+              <span>Watchlists →</span>
+            </a>
+            <a className="cta" href="/witnesses#join">
+              <h3>Become a witness</h3>
+              <p>
+                Run the open-source witness on a small server, put up a {PARAMS.bond} GNOT bond, and sign what you
+                see.
+              </p>
+              <span>Witnesses →</span>
+            </a>
+            <a className="cta" href="/verify">
+              <h3>Verify a receipt</h3>
+              <p>One script, Python and OpenSSL. It checks every signature and the text without asking us anything.</p>
+              <span>Verify →</span>
+            </a>
+          </div>
+        </section>
+
         <section className="wrap section verify" id="verify" aria-labelledby="verify-title">
           <h2 id="verify-title">Check any receipt in one command.</h2>
           <p className="lead">
             The script rebuilds the signed message, checks each signature and the quorum, then the text against
             its hash. Python and OpenSSL, nothing from us.
           </p>
-          <CopyCommand command="python3 docs/verify.py --realm gno.land/r/…/stele --capture 42" />
+          <CopyCommand command={`python3 docs/verify.py --realm ${REALM_PATH} --capture 42`} />
         </section>
       </main>
 
-      <footer className="wrap footer">
-        <p className="wordmark" aria-hidden="true">
-          STELE
-        </p>
-        <div className="footer-row">
-          <span>Public memory for what gets deleted. Built on gno.land, written in Gno.</span>
-          <nav aria-label="Footer">
-            <a href="#feed">Feed</a>
-            <a href={REALM}>Realm</a>
-            <a href={REPO}>Source</a>
-          </nav>
-        </div>
-      </footer>
     </>
   );
 }

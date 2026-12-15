@@ -49,6 +49,19 @@ Content width 1080 px, left-aligned. Two 1 px guide lines frame the hero. Sectio
 - **Step diagrams:** four SVGs drawn in code. Wires draw in when the section enters the view.
 - **Footer:** "STELE" set huge as an outline, the same carved look as the hero.
 
+## Pages
+
+| Page | What it is for |
+|---|---|
+| `/` | The hero, how a receipt is made, the feed, a capture console, ways to take part |
+| `/receipts/[id]` | One receipt: what was said, its history, every signature, hash, IPFS CID, share card for X |
+| `/feed` | Every deletion and rewrite, filterable |
+| `/watchlists` | Public lists, and a form to create and fund one |
+| `/witnesses` | Who signs, their record, and how to become a witness |
+| `/verify` | How to check a receipt without trusting the site |
+
+Every page links to the same object on gnoweb. While the realm isn't live, each page carries a "Demo" note, and forms end on the exact realm call Adena would ask to sign instead of sending anything.
+
 ## Honesty rules
 
-Every example account, page and post is made up and says so. Nothing on the site claims a capture happened when it didn't.
+Every example account, page and post is made up and says so. Nothing on the site claims a capture happened when it didn't. Witnesses are run by the team for the demo, and every receipt page says it.

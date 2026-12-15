@@ -1,59 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import type { FeedItem } from "@/lib/data";
 
-type Kind = "deleted" | "modified" | "account";
-
-type Entry = {
-  kind: Kind;
-  source: string;
-  where: string;
-  captured: string;
-  changed: string;
-  witnesses: number;
-  before: string;
-  after?: string;
-};
-
-const ENTRIES: Entry[] = [
-  {
-    kind: "deleted",
-    source: "@harbor_council",
-    where: "X",
-    captured: "12 Dec, 09:05",
-    changed: "14 Dec, 22:41",
-    witnesses: 3,
-    before: "We will keep the night ferry running all winter. No cuts.",
-  },
-  {
-    kind: "modified",
-    source: "northwind-energy.com/pledge",
-    where: "Web page",
-    captured: "3 Nov, 14:20",
-    changed: "9 Dec, 06:02",
-    witnesses: 5,
-    before: "We will be carbon neutral by 2030.",
-    after: "We are working toward lower emissions.",
-  },
-  {
-    kind: "account",
-    source: "@metro_transit_ops",
-    where: "X",
-    captured: "30 Nov, 11:12",
-    changed: "8 Dec, 19:30",
-    witnesses: 4,
-    before: "Line 4 will reopen on Monday. The tunnel inspection found no damage.",
-  },
-  {
-    kind: "deleted",
-    source: "@lakeside_mayor",
-    where: "X",
-    captured: "28 Oct, 18:45",
-    changed: "29 Oct, 07:10",
-    witnesses: 4,
-    before: "The tap water is safe to drink.",
-  },
-];
+type Kind = FeedItem["kind"];
 
 const LABEL: Record<Kind, string> = {
   deleted: "Deleted",
@@ -68,9 +18,9 @@ const FILTERS: { id: Kind | "all"; label: string }[] = [
   { id: "account", label: "Account gone" },
 ];
 
-export function Feed() {
+export function Feed({ items }: { items: FeedItem[] }) {
   const [filter, setFilter] = useState<Kind | "all">("all");
-  const rows = ENTRIES.filter((e) => filter === "all" || e.kind === filter);
+  const rows = items.filter((e) => filter === "all" || e.kind === filter);
 
   return (
     <div className="feed">
@@ -92,43 +42,48 @@ export function Feed() {
       </div>
       <ul className="feed-list">
         {rows.map((e) => (
-          <li key={e.source + e.captured}>
-            <div className="feed-meta">
-              <span className="feed-kind" data-kind={e.kind}>
-                {LABEL[e.kind]}
-              </span>
-              <span className="feed-source">
-                {e.source}
-                <span>{e.where}</span>
-              </span>
-              <span className="feed-time">
-                said {e.captured} · {e.kind === "modified" ? "changed" : "gone"} {e.changed}
-              </span>
-            </div>
-            {e.after ? (
-              <div className="feed-diff">
-                <p className="del">
-                  <span aria-hidden="true">−</span>
+          <li key={e.id}>
+            <a className="feed-row" href={`/receipts/${e.id}`}>
+              <div className="feed-meta">
+                <span className="feed-kind" data-kind={e.kind}>
+                  {LABEL[e.kind]}
+                </span>
+                <span className="feed-source">
+                  {e.source}
+                  <span>{e.where}</span>
+                </span>
+                <span className="feed-time">
+                  said {e.said} · {e.kind === "modified" ? "changed" : "gone"} {e.changed}
+                </span>
+              </div>
+              {e.after ? (
+                <div className="feed-diff">
+                  <p className="del">
+                    <span aria-hidden="true">−</span>
+                    <s>{e.before}</s>
+                  </p>
+                  <p className="add">
+                    <span aria-hidden="true">+</span>
+                    {e.after}
+                  </p>
+                </div>
+              ) : (
+                <p className="feed-quote">
                   <s>{e.before}</s>
                 </p>
-                <p className="add">
-                  <span aria-hidden="true">+</span>
-                  {e.after}
-                </p>
+              )}
+              <div className="feed-proof">
+                <span className="marks" aria-hidden="true">
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <i key={i} data-on={i < e.witnesses} />
+                  ))}
+                </span>
+                {e.witnesses} of 5
+                <span className="feed-go" aria-hidden="true">
+                  →
+                </span>
               </div>
-            ) : (
-              <p className="feed-quote">
-                <s>{e.before}</s>
-              </p>
-            )}
-            <div className="feed-proof">
-              <span className="marks" aria-hidden="true">
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <i key={i} data-on={i < e.witnesses} />
-                ))}
-              </span>
-              {e.witnesses} of 5 witnesses
-            </div>
+            </a>
           </li>
         ))}
       </ul>
