@@ -40,6 +40,13 @@ func server(t *testing.T) (*Client, string) {
 		http.Redirect(w, r, "/legal/terms", http.StatusMovedPermanently)
 	})
 	mux.HandleFunc("/legal/terms", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(terms)) })
+	mux.HandleFunc("/legal/lang", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/legal/fr/terms", http.StatusFound)
+	})
+	mux.HandleFunc("/legal/lang-gone", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/gone", http.StatusFound)
+	})
+	mux.HandleFunc("/legal/removed", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusGone) })
 	mux.HandleFunc("/gone", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusGone) })
 	mux.HandleFunc("/to-missing", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/nowhere", http.StatusFound) })
 	mux.HandleFunc("/blocked", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusForbidden) })
@@ -52,7 +59,7 @@ func server(t *testing.T) (*Client, string) {
 	}
 	c := NewClient()
 	c.Declaration = func(u string) (normalize.OTADoc, bool) {
-		return decl, u == srv.URL+"/legal/terms" || u == srv.URL+"/legal/old-terms"
+		return decl, strings.HasPrefix(u, srv.URL+"/legal/")
 	}
 	return c, srv.URL
 }
@@ -83,7 +90,7 @@ func TestObserveAvailable(t *testing.T) {
 
 func TestObserveDeleted(t *testing.T) {
 	c, base := server(t)
-	for _, p := range []string{"/missing", "/gone"} {
+	for _, p := range []string{"/missing", "/gone", "/legal/missing", "/legal/removed"} {
 		obs, err := c.Observe(context.Background(), base+p)
 		if err != nil || obs.Status != Deleted || obs.Text != "" {
 			t.Errorf("%s: %+v, %v", p, obs, err)
@@ -130,4 +137,13 @@ func mustURL(t *testing.T, s string) *url.URL {
 		t.Fatal(err)
 	}
 	return u
+}
+
+func TestDeclaredRedirectToMissingPage(t *testing.T) {
+	c, base := server(t)
+	for _, p := range []string{"/legal/lang", "/legal/lang-gone"} {
+		if obs, err := c.Observe(context.Background(), base+p); !errors.Is(err, ErrRedirectMissing) {
+			t.Errorf("%s: %+v, %v, want ErrRedirectMissing", p, obs, err)
+		}
+	}
 }

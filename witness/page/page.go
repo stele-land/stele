@@ -57,6 +57,11 @@ func NewClient() *Client {
 // declaration selects the content, so their redirects are followed.
 var ErrRedirected = errors.New("page redirects to another page")
 
+// ErrRedirectMissing is returned when a declared page redirects to another
+// page that answers 404 or 410. Only the page itself missing is a deletion: a
+// broken language redirect says nothing about the original page.
+var ErrRedirectMissing = errors.New("page redirects to a missing page")
+
 // Observe fetches pageURL once. A 404 or 410 on the page itself is a deletion;
 // any other failure is an error, and the witness does not sign.
 func (c *Client) Observe(ctx context.Context, pageURL string) (Observation, error) {
@@ -80,6 +85,9 @@ func (c *Client) Observe(ctx context.Context, pageURL string) (Observation, erro
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusNotFound, http.StatusGone:
+		if !samePage(req.URL, final) {
+			return Observation{}, fmt.Errorf("%s: %w: %s answers %d", pageURL, ErrRedirectMissing, final, resp.StatusCode)
+		}
 		return Observation{Status: Deleted}, nil
 	default:
 		return Observation{}, fmt.Errorf("%s: http %d", pageURL, resp.StatusCode)
