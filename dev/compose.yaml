@@ -29,3 +29,13 @@ services:
     ports:
       - 127.0.0.1:5001:5001
       - 127.0.0.1:8080:8080
+
+  fixtures:
+    build: fixtures
+    ports:
+      - 127.0.0.1:8095:8095
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8095/_fixtures"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
