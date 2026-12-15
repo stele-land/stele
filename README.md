@@ -2,10 +2,7 @@
 
 **Public memory for what gets deleted.** Independent witnesses certify together what a web page or a post said, and the proof stays on gno.land after the author deletes or rewrites it. Anyone can check a receipt without trusting us.
 
-> Work in progress for the Gnome Tavern hackathon. The demo counts distinct
-> bonded keys. One wallet can control multiple keys, so a quorum alone does
-> not establish that the operators are independent. See the
-> [committee limitations](docs/CONTRACT.md#receipts).
+> Work in progress for the Gnome Tavern hackathon.
 
 ## The problem
 
@@ -13,7 +10,7 @@
 - **The powerful delete quietly.** In February 2026 the US State Department removed from public view all the posts its X accounts made before January 20, 2025 ([NPR](https://www.npr.org/2026/02/07/nx-s1-5704785/state-department-trump-posts-x)).
 - **Trackers die with their platform.** Politwoops, which tracked deleted tweets of politicians, stopped in 2023 after Twitter disabled the feature it used to track deletions ([Nieman Lab](https://www.niemanlab.org/2023/02/after-a-decade-of-tracking-politicians-deleted-tweets-politwoops-is-no-more/)).
 
-Tools like this keep dying the same way: they depend on one operator, one platform or one sponsor. Stele has no operator: the record lives in a gno.land realm, and anyone can run a witness.
+Tools like this keep dying the same way: they depend on one operator, one platform or one sponsor. Stele stores the record in a gno.land realm where anyone can verify it.
 
 ## How it works
 
@@ -47,6 +44,10 @@ Before building the quorum, I checked that independent fetches give the same tex
 The spike, its results and the analysis are in [#10](https://github.com/stele-land/stele/pull/10).
 
 ## Status
+
+The demo deployer admits and can remove witness keys. One wallet can
+control several bonded keys, so a quorum alone does not establish operator
+independence. See the [committee limitations](docs/CONTRACT.md#receipts).
 
 | Part | State |
 |---|---|
