@@ -1,0 +1,152 @@
+// Package plan decides which captures a witness checks, in which window, and
+// whether what it saw must be submitted. Every rule depends only on the
+// capture as read from the realm, so all witnesses pick the same windowStart.
+package plan
+
+import (
+	"fmt"
+
+	"github.com/stele-land/stele/witness/chain"
+)
+
+// Status values signed in receipts (docs/CONTRACT.md).
+const (
+	Available uint8 = 1
+	Deleted   uint8 = 2
+)
+
+const (
+	retryEvery      = 3600
+	deletionRecheck = 600
+)
+
+// Planner keeps what this witness already checked. It is not shared: a
+// restarted witness only checks the current windows again.
+type Planner struct {
+	// Window is the capture window of the realm, in seconds.
+	Window int64
+	// PostSchedule returns the check windows of an X post after its first
+	// receipt (xpost.Schedule).
+	PostSchedule func(url string) ([]int64, error)
+
+	checked  map[uint64]int64
+	deletion map[uint64]int64
+}
+
+type Check struct {
+	Capture chain.Capture
+	Window  int64
+}
+
+// Due returns the check to run now for c, if any.
+func (p *Planner) Due(c chain.Capture, now int64) (Check, bool, error) {
+	if w, ok := p.deletion[c.ID]; ok {
+		confirm := w + deletionRecheck
+		switch {
+		case now < confirm:
+			return Check{}, false, nil
+		case p.open(confirm, now) && p.checked[c.ID] < confirm:
+			return Check{Capture: c, Window: confirm}, true, nil
+		default:
+			delete(p.deletion, c.ID)
+		}
+	}
+	w, err := p.window(c, now)
+	if err != nil || w == 0 || !p.open(w, now) || w <= c.LastWindow || w <= p.checked[c.ID] {
+		return Check{}, false, err
+	}
+	return Check{Capture: c, Window: w}, true, nil
+}
+
+// window returns the latest check window of c that started at or before now,
+// or 0 if there is none.
+func (p *Planner) window(c chain.Capture, now int64) (int64, error) {
+	if c.LastWindow == 0 {
+		if now < c.StartWindow {
+			return 0, nil
+		}
+		return c.StartWindow + (now-c.StartWindow)/retryEvery*retryEvery, nil
+	}
+	switch c.Kind {
+	case "once":
+		return 0, nil
+	case "page":
+		every := int64(c.EveryMinutes) * 60
+		if every <= 0 || every%p.Window != 0 {
+			return 0, fmt.Errorf("capture %d: everyMinutes %d is not a multiple of the window", c.ID, c.EveryMinutes)
+		}
+		return now / every * every, nil
+	case "post":
+		windows, err := p.PostSchedule(c.URL)
+		if err != nil {
+			return 0, fmt.Errorf("capture %d: %w", c.ID, err)
+		}
+		var latest int64
+		for _, w := range windows {
+			if w <= now && w > latest {
+				latest = w
+			}
+		}
+		return latest, nil
+	}
+	return 0, fmt.Errorf("capture %d: unknown kind %q", c.ID, c.Kind)
+}
+
+// open reports whether a receipt for window w is still accepted: the realm
+// takes it until one window after w ends.
+func (p *Planner) open(w, now int64) bool {
+	return w <= now && now < w+2*p.Window
+}
+
+// Decision is what to do with an observation.
+type Decision int
+
+const (
+	Skip Decision = iota
+	Submit
+	Recheck
+)
+
+// Observed records the observation of check k and says what to do with it.
+// A deletion is first rechecked 600 s later, then submitted with that window.
+func (p *Planner) Observed(k Check, status uint8, normVersion string, textHash [32]byte) Decision {
+	if p.checked == nil {
+		p.checked = map[uint64]int64{}
+		p.deletion = map[uint64]int64{}
+	}
+	id := k.Capture.ID
+	p.checked[id] = k.Window
+	first, pending := p.deletion[id]
+	if status == Deleted {
+		if !changed(k.Capture, status, normVersion, textHash) {
+			delete(p.deletion, id)
+			return Skip
+		}
+		if pending && k.Window == first+deletionRecheck {
+			delete(p.deletion, id)
+			return Submit
+		}
+		p.deletion[id] = k.Window
+		return Recheck
+	}
+	delete(p.deletion, id)
+	if changed(k.Capture, status, normVersion, textHash) {
+		return Submit
+	}
+	return Skip
+}
+
+func changed(c chain.Capture, status uint8, normVersion string, textHash [32]byte) bool {
+	return c.LastWindow == 0 ||
+		status != c.LastStatus ||
+		normVersion != c.LastNormVersion ||
+		c.LastTextHash == nil || textHash != *c.LastTextHash
+}
+
+// Forget undoes Observed for check k when its submission failed, so the same
+// window is checked again while it is open.
+func (p *Planner) Forget(k Check) {
+	if p.checked[k.Capture.ID] == k.Window {
+		delete(p.checked, k.Capture.ID)
+	}
+}
