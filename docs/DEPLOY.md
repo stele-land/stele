@@ -1,4 +1,4 @@
-# Deploy the Stele realm skeleton to Onyx
+# Deploy the Stele packages to Onyx
 
 ## Prerequisites
 
@@ -14,19 +14,27 @@
 
 ## Deploy and verify
 
-From the repository root, simulate first and then submit using the same
-unused version suffix. For subsequent deployments under the same address,
-choose a new suffix such as `v1`.
+Run from the repository root with an unused realm suffix such as `v0`.
+The script stages both packages in a temporary workspace, rewrites both
+module paths and the realm imports, and runs Gno tests before submission.
+It queries the status of `gno.land/p/$DEPLOYER_ADDRESS/stele/attest`
+and processes **one package per invocation**.
+
+1. If attest is absent, simulate and then publish attest using the commands below.
+2. If attest is inert, wait for approval. A simulation cannot install the dependency.
+3. Once attest is live, verify that it matches the local source and repeat the
+   commands to simulate and then publish the realm. The script reuses the live
+   package without updating it. Use a fresh realm suffix for later deployments.
 
 ```bash
 ./dev/deploy-onyx.sh v0
 ./dev/deploy-onyx.sh v0 --broadcast
 ```
 
-The realm imports `gno.land/p/stele/attest`. Publish the matching version of
-`realm/p/attest` at that path on Onyx before deploying the realm. The script
-tests both packages in a temporary workspace and submits only the realm. Onyx
-checks the transaction during simulation. The local test checks the Gno code.
+Check the printed target before confirming each transaction. Each broadcast
+has its own fee and deposit. For an offline test of the staging and routing
+logic, run `bash dev/test-deploy-onyx.sh` with GNOROOT set.
+
 Onyx parks a newly submitted package until its approver enables it. Use the
 package path printed by the script to check its status and render.
 
@@ -51,7 +59,5 @@ requires `nym-` names with a numeric suffix. An exact `stele` namespace would
 require a separate governance decision. Use the actual deployed path when
 configuring the witness bot, since it is part of the signed message.
 
-The skeleton has no local package imports. When the realm starts using
-`p/attest` or `p/receipt`, publish those packages first and make the staged
-realm imports match their Onyx paths. The current script rewrites only the
-realm's module path.
+After activation, call `AdmitWitness` from the deployer wallet for each
+demo key before its owner registers. See [committee rules](CONTRACT.md#receipts).

@@ -40,20 +40,46 @@ package_path="gno.land/r/$DEPLOYER_ADDRESS/stele/$1"
 workspace=$(mktemp -d)
 trap 'rm -rf -- "$workspace"' EXIT
 package_dir="$workspace/stele"
-mkdir "$package_dir"
+attest_dir="$workspace/attest"
+attest_path="gno.land/p/$DEPLOYER_ADDRESS/stele/attest"
+mkdir "$package_dir" "$attest_dir"
 touch "$workspace/gnowork.toml"
-cp -R "$realm_dir/../../p/attest" "$workspace/attest"
 
-cp "$realm_dir"/*.gno "$package_dir/"
-sed "s|^module = .*|module = \"$package_path\"|" \
-  "$realm_dir/gnomod.toml" > "$package_dir/gnomod.toml"
+stage_package() {
+  local src=$1 dest=$2 path=$3 file
+  sed "s|^module = .*|module = \"$path\"|" "$src/gnomod.toml" > "$dest/gnomod.toml"
+  for file in "$src"/*.gno; do
+    sed "s|\"gno.land/p/stele/attest\"|\"$attest_path\"|g" "$file" > "$dest/${file##*/}"
+  done
+}
+
+stage_package "$realm_dir/../../p/attest" "$attest_dir" "$attest_path"
+stage_package "$realm_dir" "$package_dir" "$package_path"
 (cd "$workspace" && gno test ./...)
-rm -f -- "$package_dir"/*_test.gno
+rm -f -- "$package_dir"/*_test.gno "$attest_dir"/*_test.gno
 
-gnokey maketx addpkg -pkgpath "$package_path" -pkgdir "$package_dir" \
-  -chainid onyx-1 -remote "$rpc" -broadcast -simulate "$simulation" \
-  -max-deposit 50000000ugnot -gas-fee 20000ugnot -gas-wanted 10000000 \
-  "$DEPLOYER_KEY"
+add_package() {
+  printf 'Submitting %s (simulate=%s)\n' "$1" "$simulation"
+  gnokey maketx addpkg -pkgpath "$1" -pkgdir "$2" \
+    -chainid onyx-1 -remote "$rpc" -broadcast -simulate "$simulation" \
+    -max-deposit 50000000ugnot -gas-fee 20000ugnot -gas-wanted 10000000 \
+    "$DEPLOYER_KEY"
+}
+
+# A simulated or pending package cannot satisfy an on-chain import.
+metadata=$(gnokey query vm/qpkgmeta_json -data "$attest_path" -remote "$rpc")
+status=$(printf '%s\n' "$metadata" | sed -nE 's/.*"status"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p')
+case "$status" in
+  absent)
+    add_package "$attest_path" "$attest_dir"
+    printf 'Only attest was processed. Publish and enable it before simulating the realm.\n'
+    exit 0 ;;
+  inert)
+    printf 'Waiting for approval of %s. Retry when live.\n' "$attest_path" >&2
+    exit 1 ;;
+  live) add_package "$package_path" "$package_dir" ;;
+  *) printf 'Unexpected package metadata: %s\n' "$metadata" >&2; exit 1 ;;
+esac
 
 printf 'Package path: %s\n' "$package_path"
 printf 'gnoweb URL: https://onyx.testnets.gno.land/%s\n' "${package_path#gno.land/}"
