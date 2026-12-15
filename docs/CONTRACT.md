@@ -45,6 +45,12 @@ Fund(cur realm, listID uint64)
 Required guard in these three functions, always as a pair:
 `cur.Previous().IsUserCall()` AND the amount read with `unsafe.OriginSend()`.
 
+`Capture` takes a single ugnot coin of at least the minimum capture price and
+keeps it in the realm until the capture is settled. The URL must be an absolute
+`http` or `https` URL with a host, valid UTF-8, at most 2048 bytes, with no
+whitespace or control characters. The capture is a `once` capture whose
+`startWindow` is the first window starting at or after the block time.
+
 ## Witness-facing functions
 
 ```go
@@ -110,9 +116,9 @@ ReceiptText(captureID uint64, windowStart int64) string
 | `lastTextHash` | hex of the last certified `textHash`, `-` before the first one |
 
 `url` is last because it is the only free-form field. The realm rejects URLs
-that contain whitespace, and a `normVersion` that is empty, is `-` or contains
-whitespace, so a line always splits into exactly nine fields and `-` only ever
-means "no receipt yet". Readers still decide with `lastWindow`: `0` means no
+that contain whitespace or control characters, and a `normVersion` that is
+empty, is `-` or contains whitespace, so a line always splits into exactly nine
+fields and `-` only ever means "no receipt yet". Readers still decide with `lastWindow`: `0` means no
 receipt, and then `lastNormVersion` and `lastTextHash` must be `-`.
 A witness reads every page with `afterID` set to the last id of the previous
 page, until a page has fewer than `limit` lines.
