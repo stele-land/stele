@@ -217,6 +217,33 @@ Witnesses sign `sha256(message)` with their Ed25519 key, where message is the co
 The realm rebuilds this message with `runtime.ChainID()` and its own path,
 then checks it with `crypto/ed25519.Verify(pubkey, digest, signature)`.
 
+## Witness signature exchange
+
+Each witness publishes its own signed observation at
+`GET /attestations/<hex digest>` and polls its configured peers for the same
+digest. A match returns one raw 96-byte attestation. The collector checks the
+signature and active committee membership before counting a distinct key
+toward quorum. A missing or unreachable peer can be retried while the window
+is open.
+
+While the realm has no `SubmitReceipt` entry point, run a witness in dry-run
+mode against an RPC that exposes `Captures`:
+
+```sh
+stele-witness run --dry-run -key witness.key -chain dev \
+  -realm gno.land/r/stele/stele -rpc http://127.0.0.1:26657 \
+  -listen 127.0.0.1:8081 -peers http://127.0.0.1:8082,http://127.0.0.1:8083 \
+  -committee "$KEY1,$KEY2,$KEY3"
+```
+
+Use a distinct key and listen address for each witness. The dry-run committee
+is a local list of three to five hex public keys, including the witness's own
+key. Each process writes one JSON call per locally assembled quorum to stdout,
+with `pkg_path`, `func`, and the ordered `args`. Signature exchange and
+capture polling still run. Dry-run does not sign a wallet transaction or
+broadcast it. X observations that need another post as a probe are skipped
+when no probe is available.
+
 ## Receipts
 
 **Quorum.** Each of the k to n blocks must contain a distinct active witness
