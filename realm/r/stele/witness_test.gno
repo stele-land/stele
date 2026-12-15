@@ -25,15 +25,33 @@ func TestRegisterWitnessWithProof(cur realm, t *testing.T) {
 	}
 	key, proof := registrationProofFixture(t)
 	defer delete(witnesses, key)
+	defer func() { activeWitnessCount = 0 }()
 
 	const deposit = 100_000_000
 	ctx := testing.GetContext()
 	ctx.ChainID = registrationChainID
+	oldAdmin := committeeAdmin
+	defer func() { committeeAdmin = oldAdmin }()
+	committeeAdmin = otherWallet
 	testing.SetContext(ctx)
 	testing.SetOriginCaller(witnessOwner)
 	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", deposit)))
 
+	requireWitnessAbort(t, revive(func() {
+		RegisterWitness(cross(cur), key, registrationOperator, proof)
+	}), "witness key is not admitted")
+	testing.SetOriginCaller(committeeAdmin)
+	testing.SetOriginSend(nil)
+	AdmitWitness(cross(cur), key)
+	testing.SetOriginCaller(witnessOwner)
+	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", deposit)))
 	RegisterWitness(cross(cur), key, registrationOperator, proof)
+	if admissions[key] {
+		t.Fatal("registration did not consume admission")
+	}
+	if activeWitnessCount != 1 {
+		t.Fatal("registration did not occupy a committee seat")
+	}
 
 	want := Witness{Owner: witnessOwner, Operator: registrationOperator, Bond: deposit}
 	if got, exists := GetWitness(key); !exists || got != want {
@@ -64,6 +82,8 @@ func TestGetWitnessAndRejectDuplicate(cur realm, t *testing.T) {
 
 func TestRegisterWitnessRejectsInvalidCalls(cur realm, t *testing.T) {
 	key := [32]byte{0x29, 0xbb}
+	admissions[key] = true
+	defer delete(admissions, key)
 	testing.SetOriginCaller(witnessOwner)
 	for _, payment := range []chain.Coins{
 		nil,
@@ -141,6 +161,7 @@ func TestWitnessExitAndWithdrawal(cur realm, t *testing.T) {
 	testing.SetOriginCaller(witnessOwner)
 	// Seed a bonded witness independently of the test package's deployment path.
 	witnesses[key] = Witness{Owner: witnessOwner, Operator: "operator", Bond: deposit}
+	activeWitnessCount = 1
 	testing.IssueCoins(realmAddress, bond)
 	bank := banker.NewReadonlyBanker()
 	startingBalance := bank.GetCoin(witnessOwner, "ugnot")
