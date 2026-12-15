@@ -1,0 +1,62 @@
+id,kind,name,ref,url
+tos-airbnb,ota,Airbnb,Airbnb.json#Terms of Service,https://www.airbnb.co.uk/help/article/2908/terms-of-service
+tos-bluesky,ota,Bluesky,Bluesky.json#Terms of Service,https://bsky.social/about/support/tos
+tos-brave,ota,Brave,Brave.json#Terms of Service,https://brave.com/terms-of-use/
+tos-discord,ota,Discord,Discord.json#Terms of Service,https://discord.com/terms
+tos-duckduckgo,ota,DuckDuckGo,DuckDuckGo.json#Privacy Policy,https://duckduckgo.com/privacy
+tos-github,ota,GitHub,GitHub.json#Terms of Service,https://docs.github.com/en/free-pro-team@latest/github/site-policy/github-terms-of-service
+tos-huggingface,ota,Hugging Face,Hugging Face.json#Terms of Service,https://huggingface.co/terms-of-service
+tos-linkedin,ota,LinkedIn,LinkedIn.json#Terms of Service,https://www.linkedin.com/legal/l/service-terms
+tos-mozilla,ota,Mozilla,Mozilla.json#Privacy Policy,https://www.mozilla.org/en-US/privacy/websites/
+tos-netflix,ota,Netflix,Netflix.json#Terms of Service,https://help.netflix.com/legal/termsofuse
+tos-pinterest,ota,Pinterest,Pinterest.json#Terms of Service,https://policy.pinterest.com/en/terms-of-service
+tos-protonmail,ota,Proton Mail,Proton Mail.json#Terms of Service,https://proton.me/legal/terms
+tos-tinder,ota,Tinder,Tinder.json#Terms of Service,https://policies.tinder.com/terms/intl/en
+tos-reddit,ota,Reddit,Reddit.json#Terms of Service,https://www.redditinc.com/policies/user-agreement
+tos-signal,ota,Signal,Signal.json#Terms of Service,https://www.signal.org/legal/
+tos-spotify,ota,Spotify,Spotify.json#Terms of Service,https://www.spotify.com/us/legal/end-user-agreement/
+tos-steam,ota,Steam,Steam.json#Terms of Service,https://store.steampowered.com/subscriber_agreement/
+tos-telegram,ota,Telegram,Telegram.json#Privacy Policy,https://telegram.org/privacy
+tos-tumblr,ota,Tumblr,Tumblr.json#Terms of Service,https://www.tumblr.com/policy/en/terms-of-service
+tos-wikipedia,ota,Wikipedia,Wikipedia.json#Terms of Service,https://foundation.wikimedia.org/wiki/Terms_of_Use
+art-bbc,article,BBC News,https://feeds.bbci.co.uk/news/world/rss.xml,https://www.bbc.co.uk/news/articles/c5y4jzjxy7wko?at_medium=RSS&at_campaign=rss
+art-npr,article,NPR,https://feeds.npr.org/1001/rss.xml,https://www.npr.org/2026/12/14/nx-s1-6078503/supreme-court-texas-ten-commandments
+art-aljazeera,article,Al Jazeera,https://www.aljazeera.com/xml/rss/all.xml,https://www.aljazeera.com/news/2026/12/15/colombia-cuts-ties-with-cuba-and-nicaragua-orders-diplomats-to-leave?traffic_source=rss
+art-cbs,article,CBS News,https://www.cbsnews.com/latest/rss/main,https://www.cbsnews.com/news/trump-g20-european-leaders-russia-putin-ukraine-invasion-g20/
+art-arstechnica,article,Ars Technica,https://feeds.arstechnica.com/arstechnica/index,https://arstechnica.com/security/2026/12/one-of-the-most-critical-windows-vulnerabilities-ever-keeps-getting-hammered/
+art-verge,article,The Verge,https://www.theverge.com/rss/index.xml,https://www.theverge.com/policy/1056094/states-sue-cftc-block-federal-rule
+art-techcrunch,article,TechCrunch,https://techcrunch.com/feed/,https://techcrunch.com/2026/12/14/oracle-said-it-immediately-sold-microsofts-abandoned-gpus/
+art-wired,article,Wired,https://www.wired.com/feed/rss,https://www.wired.com/story/the-internet-turned-on-chipotles-new-teflon-grill-lots-of-fast-food-chains-use-it/
+art-engadget,article,Engadget,https://www.engadget.com/rss.xml,https://www.engadget.com/2346197/apple-siri-ai-homepod-mini-2/
+art-20minutes,article,20 Minutes,https://www.20minutes.fr/feeds/rss-une.xml,https://www.20minutes.fr/paris/4270104-20261215-periscolaire-taxe-fonciere-contient-premier-budget-emmanuel-gregoire-paris?at_medium=display&at_campaign=149
+art-figaro,article,Le Figaro,https://www.lefigaro.fr/rss/figaro_actualites.xml,https://www.lefigaro.fr/international/au-g20-de-miami-l-ombre-de-vladimir-poutine-plane-sur-le-sommet-malgre-son-absence-20261214
+art-numerama,article,Numerama,https://www.numerama.com/feed/,https://www.numerama.com/tech/2401449-ios-27-3-est-disponible-quelles-sont-les-nouveautes-sur-iphone.html
+art-bfmtv,article,BFMTV,https://www.bfmtv.com/rss/news-24-7/,https://www.bfmtv.com/immobilier/achat-vente/infographies-a-marseille-il-faut-gagner-1-400-euros-mois-pour-acquerir-un-studio-et-1-900-euros-pour-le-louer-pourquoi-le-pouvoir-de-louer-s-est-plus-degrade-que-le-pouvoir-d-acheter-depuis-cinq-ans_AN-202612150064.html
+art-conversation,article,The Conversation FR,https://theconversation.com/fr/articles.atom,https://theconversation.com/dune-de-paul-atreides-a-jean-sans-terre-le-droit-comme-arme-dinfluence-massive-298525
+art-sciencesetavenir,article,Sciences et Avenir,https://www.sciencesetavenir.fr/rss.xml,https://www.sciencesetavenir.fr/sante/produits-menagers-l-anses-alerte-sur-les-risques-d-intoxication-au-chlore-gazeux_196847?xtor=RSS-16
+x-afp-1,x,AFP,https://x.com/AFP,https://x.com/AFP/status/2132702300376346788
+x-afp-2,x,AFP,https://x.com/AFP,https://x.com/AFP/status/2132691825970295269
+x-franceinfo-1,x,franceinfo,https://x.com/franceinfo,https://x.com/franceinfo/status/2121184736500408729
+x-franceinfo-2,x,franceinfo,https://x.com/franceinfo,https://x.com/franceinfo/status/1989322266304200984
+x-bfmtv-1,x,BFMTV,https://x.com/BFMTV,https://x.com/BFMTV/status/2132706137245937923
+x-bfmtv-2,x,BFMTV,https://x.com/BFMTV,https://x.com/BFMTV/status/2132705203824550312
+x-20minutes-1,x,20Minutes,https://x.com/20Minutes,https://x.com/20Minutes/status/2132701095877374305
+x-20minutes-2,x,20Minutes,https://x.com/20Minutes,https://x.com/20Minutes/status/2132666331799421245
+x-leparisien-1,x,le_Parisien,https://x.com/le_Parisien,https://x.com/le_Parisien/status/2132705696584175929
+x-leparisien-2,x,le_Parisien,https://x.com/le_Parisien,https://x.com/le_Parisien/status/2132704463102308583
+x-bbcbreaking-1,x,BBCBreaking,https://x.com/BBCBreaking,https://x.com/BBCBreaking/status/2132424052610347058
+x-bbcbreaking-2,x,BBCBreaking,https://x.com/BBCBreaking,https://x.com/BBCBreaking/status/2132371290048614522
+x-nytimes-1,x,nytimes,https://x.com/nytimes,https://x.com/nytimes/status/2132672008211058737
+x-nytimes-2,x,nytimes,https://x.com/nytimes,https://x.com/nytimes/status/2132610788624146482
+x-emmanuelmacron-1,x,EmmanuelMacron,https://x.com/EmmanuelMacron,https://x.com/EmmanuelMacron/status/2132596083734032523
+x-emmanuelmacron-2,x,EmmanuelMacron,https://x.com/EmmanuelMacron,https://x.com/EmmanuelMacron/status/2132557090841608462
+x-elysee-1,x,Elysee,https://x.com/Elysee,https://x.com/Elysee/status/2132554264480215535
+x-elysee-2,x,Elysee,https://x.com/Elysee,https://x.com/Elysee/status/2132526688919490573
+x-nasa-1,x,NASA,https://x.com/NASA,https://x.com/NASA/status/2132590057609392418
+x-nasa-2,x,NASA,https://x.com/NASA,https://x.com/NASA/status/2132163081526493577
+x-openai-1,x,OpenAI,https://x.com/OpenAI,https://x.com/OpenAI/status/2132612939320553826
+x-openai-2,x,OpenAI,https://x.com/OpenAI,https://x.com/OpenAI/status/2132580140375040288
+x-spacex-1,x,SpaceX,https://x.com/SpaceX,https://x.com/SpaceX/status/2132551060375933140
+x-spacex-2,x,SpaceX,https://x.com/SpaceX,https://x.com/SpaceX/status/2132472493109588240
+x-gnoland-1,x,_gnoland,https://x.com/_gnoland,https://x.com/_gnoland/status/2132656873639928129
+x-gnoland-2,x,_gnoland,https://x.com/_gnoland,https://x.com/_gnoland/status/2132604285141876854

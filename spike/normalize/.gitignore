@@ -1,0 +1,4 @@
+# Raw responses and extracted texts belong to their publishers: only hashes
+# (results.csv) and the report are committed.
+out/*/raw/
+out/*/text/

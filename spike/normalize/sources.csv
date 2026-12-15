@@ -1,0 +1,51 @@
+id,kind,name,ref
+tos-airbnb,ota,Airbnb,Airbnb.json#Terms of Service
+tos-bluesky,ota,Bluesky,Bluesky.json#Terms of Service
+tos-brave,ota,Brave,Brave.json#Terms of Service
+tos-discord,ota,Discord,Discord.json#Terms of Service
+tos-duckduckgo,ota,DuckDuckGo,DuckDuckGo.json#Privacy Policy
+tos-github,ota,GitHub,GitHub.json#Terms of Service
+tos-huggingface,ota,Hugging Face,Hugging Face.json#Terms of Service
+tos-linkedin,ota,LinkedIn,LinkedIn.json#Terms of Service
+tos-mozilla,ota,Mozilla,Mozilla.json#Privacy Policy
+tos-netflix,ota,Netflix,Netflix.json#Terms of Service
+tos-pinterest,ota,Pinterest,Pinterest.json#Terms of Service
+tos-protonmail,ota,Proton Mail,Proton Mail.json#Terms of Service
+tos-tinder,ota,Tinder,Tinder.json#Terms of Service
+tos-reddit,ota,Reddit,Reddit.json#Terms of Service
+tos-signal,ota,Signal,Signal.json#Terms of Service
+tos-spotify,ota,Spotify,Spotify.json#Terms of Service
+tos-steam,ota,Steam,Steam.json#Terms of Service
+tos-telegram,ota,Telegram,Telegram.json#Privacy Policy
+tos-tumblr,ota,Tumblr,Tumblr.json#Terms of Service
+tos-wikipedia,ota,Wikipedia,Wikipedia.json#Terms of Service
+art-bbc,article,BBC News,https://feeds.bbci.co.uk/news/world/rss.xml
+art-npr,article,NPR,https://feeds.npr.org/1001/rss.xml
+art-aljazeera,article,Al Jazeera,https://www.aljazeera.com/xml/rss/all.xml
+art-cbs,article,CBS News,https://www.cbsnews.com/latest/rss/main
+art-arstechnica,article,Ars Technica,https://feeds.arstechnica.com/arstechnica/index
+art-verge,article,The Verge,https://www.theverge.com/rss/index.xml
+art-techcrunch,article,TechCrunch,https://techcrunch.com/feed/
+art-wired,article,Wired,https://www.wired.com/feed/rss
+art-engadget,article,Engadget,https://www.engadget.com/rss.xml
+art-20minutes,article,20 Minutes,https://www.20minutes.fr/feeds/rss-une.xml
+art-figaro,article,Le Figaro,https://www.lefigaro.fr/rss/figaro_actualites.xml
+art-numerama,article,Numerama,https://www.numerama.com/feed/
+art-bfmtv,article,BFMTV,https://www.bfmtv.com/rss/news-24-7/
+art-conversation,article,The Conversation FR,https://theconversation.com/fr/articles.atom
+art-sciencesetavenir,article,Sciences et Avenir,https://www.sciencesetavenir.fr/rss.xml
+x-reuters,xaccount,Reuters,https://x.com/Reuters
+x-afp,xaccount,AFP,https://x.com/AFP
+x-franceinfo,xaccount,franceinfo,https://x.com/franceinfo
+x-bfmtv,xaccount,BFMTV,https://x.com/BFMTV
+x-20minutes,xaccount,20Minutes,https://x.com/20Minutes
+x-leparisien,xaccount,le_Parisien,https://x.com/le_Parisien
+x-bbcbreaking,xaccount,BBCBreaking,https://x.com/BBCBreaking
+x-nytimes,xaccount,nytimes,https://x.com/nytimes
+x-emmanuelmacron,xaccount,EmmanuelMacron,https://x.com/EmmanuelMacron
+x-elysee,xaccount,Elysee,https://x.com/Elysee
+x-elonmusk,xaccount,elonmusk,https://x.com/elonmusk
+x-nasa,xaccount,NASA,https://x.com/NASA
+x-openai,xaccount,OpenAI,https://x.com/OpenAI
+x-spacex,xaccount,SpaceX,https://x.com/SpaceX
+x-gnoland,xaccount,_gnoland,https://x.com/_gnoland
