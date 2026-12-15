@@ -247,7 +247,10 @@ when no probe is available.
 Reuse the receipt journal across restarts. It defaults to `KEY.receipts`
 next to the signing key and can be set with `-state-dir`. It stores signed
 observations and their normalized text. Keep the same journal with the key
-if you move the witness, and keep it outside version control.
+if you move the witness, and keep it outside version control. The journal
+removes receipts and their text once their two-window submission period ends.
+It keeps a durable cutoff for closed windows so a restart or backward clock
+adjustment cannot reopen a pruned window for signing.
 
 ## Receipts
 

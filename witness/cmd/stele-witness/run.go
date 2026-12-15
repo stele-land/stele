@@ -153,6 +153,10 @@ func run(args []string) error {
 	ticker := time.NewTicker(*poll)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
+		current := time.Now().Unix() / captureWindow * captureWindow
+		if err := journal.Prune(current - 2*captureWindow); err != nil {
+			return fmt.Errorf("prune receipt journal: %w", err)
+		}
 		captures, err := client.Captures(ctx, *realm)
 		if err != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "Read captures: %v\n", err)

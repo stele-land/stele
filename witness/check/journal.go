@@ -8,6 +8,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
 
 	"github.com/stele-land/stele/witness/attest"
 )
@@ -15,7 +19,9 @@ import (
 // Journal reserves one immutable receipt per signing key, chain, realm,
 // capture and window. Reuse its directory whenever the signing key is reused.
 type Journal struct {
-	dir string
+	dir           string
+	mu            sync.Mutex
+	prunedThrough int64
 }
 
 func OpenJournal(dir string, signer *attest.Signer) (*Journal, error) {
@@ -63,14 +69,134 @@ func (j *Journal) load(captureID uint64, window int64) (signed, bool, error) {
 	return candidate, true, nil
 }
 
-func (j *Journal) reserve(candidate signed) (signed, error) {
-	receipt := candidate.Receipt
+// Prune closes windows through cutoff before deleting their receipt files.
+// The persisted cutoff only advances, even if the system clock goes back.
+func (j *Journal) Prune(cutoff int64) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if cutoff <= j.prunedThrough {
+		return nil
+	}
+	unlock, err := j.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	closed, err := j.closedThrough()
+	if err != nil {
+		return err
+	}
+	cutoff = max(cutoff, closed)
+	if cutoff > closed {
+		file, err := j.writeTemp(cutoff)
+		if err != nil {
+			return err
+		}
+		defer os.Remove(file)
+		if err := os.Rename(file, filepath.Join(j.dir, "closed-through.json")); err != nil {
+			return err
+		}
+	}
+	// Always sync before deletion, including when retrying an interrupted prune.
+	if err := syncDirectory(j.dir); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(j.dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		base, jsonFile := strings.CutSuffix(entry.Name(), ".json")
+		capture, window, separated := strings.Cut(base, "-")
+		id, idErr := strconv.ParseUint(capture, 10, 64)
+		start, startErr := strconv.ParseInt(window, 10, 64)
+		if !entry.Type().IsRegular() || !jsonFile || !separated || idErr != nil || startErr != nil ||
+			entry.Name() != filepath.Base(j.path(id, start)) || start <= 0 || start > cutoff {
+			continue
+		}
+		if err := os.Remove(filepath.Join(j.dir, entry.Name())); err != nil {
+			return err
+		}
+	}
+	if err := syncDirectory(j.dir); err != nil {
+		return err
+	}
+	j.prunedThrough = cutoff
+	return nil
+}
+
+func (j *Journal) reserve(signer *attest.Signer, receipt attest.Receipt, text string) error {
+	unlock, err := j.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	closed, err := j.closedThrough()
+	if err != nil {
+		return err
+	}
+	if receipt.WindowStart <= closed {
+		return nil
+	}
+	if _, found, err := j.load(receipt.CaptureID, receipt.WindowStart); found || err != nil {
+		return err
+	}
+	block, err := signer.Sign(receipt)
+	if err != nil {
+		return err
+	}
+	file, err := j.writeTemp(signed{Receipt: receipt, Text: text, Block: block})
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file)
+	// Link publishes the complete file without replacing an earlier reservation.
+	if err := os.Link(file, j.path(receipt.CaptureID, receipt.WindowStart)); err != nil {
+		return err
+	}
+	return syncDirectory(j.dir)
+}
+
+func (j *Journal) closedThrough() (int64, error) {
+	raw, err := os.ReadFile(filepath.Join(j.dir, "closed-through.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	cutoff, err := strconv.ParseInt(strings.TrimSpace(string(raw)), 10, 64)
+	if err != nil || cutoff <= 0 {
+		return 0, fmt.Errorf("invalid receipt journal cutoff")
+	}
+	return cutoff, nil
+}
+
+func (j *Journal) lock() (func(), error) {
+	file, err := os.OpenFile(filepath.Join(j.dir, ".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX)
+		if err != syscall.EINTR {
+			break
+		}
+	}
+	if err != nil {
+		file.Close()
+		return nil, err
+	}
+	return func() { file.Close() }, nil
+}
+
+func (j *Journal) writeTemp(value any) (string, error) {
 	file, err := os.CreateTemp(j.dir, ".receipt-*")
 	if err != nil {
-		return signed{}, err
+		return "", err
 	}
-	defer os.Remove(file.Name())
-	err = json.NewEncoder(file).Encode(candidate)
+	err = json.NewEncoder(file).Encode(value)
 	if err == nil {
 		err = file.Sync()
 	}
@@ -78,21 +204,10 @@ func (j *Journal) reserve(candidate signed) (signed, error) {
 		err = closeErr
 	}
 	if err != nil {
-		return signed{}, err
+		os.Remove(file.Name())
+		return "", err
 	}
-	// Link publishes the complete file without replacing an earlier reservation.
-	err = os.Link(file.Name(), j.path(receipt.CaptureID, receipt.WindowStart))
-	if err != nil && !errors.Is(err, os.ErrExist) {
-		return signed{}, err
-	}
-	if err := syncDirectory(j.dir); err != nil {
-		return signed{}, err
-	}
-	reserved, found, err := j.load(receipt.CaptureID, receipt.WindowStart)
-	if err == nil && !found {
-		err = errors.New("receipt reservation disappeared")
-	}
-	return reserved, err
+	return file.Name(), nil
 }
 
 func syncDirectory(path string) error {

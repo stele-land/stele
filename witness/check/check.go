@@ -43,11 +43,14 @@ func (r *Runner) Run(ctx context.Context, capture chain.Capture, now int64) erro
 		r.Quorum <= 0 || r.Observe == nil || r.Collect == nil || r.Active == nil || r.Submit == nil {
 		return fmt.Errorf("incomplete witness check configuration")
 	}
+	current := now / r.Planner.Window * r.Planner.Window
+	if err := r.Journal.Prune(current - 2*r.Planner.Window); err != nil {
+		return fmt.Errorf("prune receipt journal: %w", err)
+	}
 	check, due, checkErr := r.Planner.Due(capture, now)
 	if checkErr == nil && due {
 		checkErr = r.observe(ctx, check, now)
 	}
-	current := now / r.Planner.Window * r.Planner.Window
 	for _, window := range []int64{current - r.Planner.Window, current} {
 		if window <= max(capture.LastWindow, r.completed[capture.ID]) {
 			continue
@@ -72,13 +75,10 @@ func (r *Runner) observe(ctx context.Context, check plan.Check, now int64) error
 	if r.Planner.Observed(check, now, status, version, receipt.TextHash) != plan.Submit {
 		return nil
 	}
-	block, err := r.Signer.Sign(receipt)
-	if err == nil {
-		if status != plan.Available {
-			text = ""
-		}
-		_, err = r.Journal.reserve(signed{Receipt: receipt, Text: text, Block: block})
+	if status != plan.Available {
+		text = ""
 	}
+	err = r.Journal.reserve(r.Signer, receipt, text)
 	if err != nil {
 		r.Planner.Forget(check)
 	}
