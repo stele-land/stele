@@ -13,6 +13,8 @@ This document is the single source of truth between the realm and the witness bo
   the state changes. Receipts of a capture are ordered by window.
 - The on-chain text is accepted only if it hashes to `textHash`.
 - Witnesses can track new posts of watched X accounts with `TrackPost`.
+- Witnesses find their work by reading `Captures` with `vm/qeval`, not by
+  scanning blocks for events.
 
 ## Parameters (adjustable by the realm admin)
 
@@ -77,7 +79,37 @@ ReportEquivocation(cur realm, captureID uint64, windowStart int64,
     pubkey [32]byte, versionA []byte, versionB []byte)
 // version: status (1) || normVersion length (2, big-endian) || normVersion
 //          || textHash (32) || signature (64)
+
+// Read only. Captures with an id greater than afterID, in id order,
+// at most limit lines (limit is capped at 100).
+Captures(afterID uint64, limit int) string
 ```
+
+`Captures` returns one line per capture, fields separated by a single space:
+
+```
+<id> <kind> <everyMinutes> <lastWindow> <lastStatus> <lastTextHash> <url>
+```
+
+| Field | Value |
+|---|---|
+| `kind` | `once` (from `Capture`), `page` (watchlist page), `post` (from `TrackPost`) |
+| `everyMinutes` | check interval of the watchlist for `page`, `0` otherwise |
+| `lastWindow`, `lastStatus` | last certified receipt, `0` before the first one |
+| `lastTextHash` | hex of the last certified `textHash`, `-` before the first one |
+
+`url` is last because it is the only free-form field. The realm rejects URLs
+that contain whitespace, so a line always splits into exactly seven fields.
+A witness reads every page with `afterID` set to the last id of the previous
+page, until a page has fewer than `limit` lines. It then knows what is due:
+
+- `once`: only while `lastWindow` is `0`;
+- `page`: every `everyMinutes`, on window boundaries;
+- `post`: on the X schedule below.
+
+It compares what it fetches with the last certified state and submits only on a
+change. This is one query per page whatever the time the witness was offline,
+and it does not depend on how a node formats block results.
 
 Byte arguments are passed as **base64** (`[32]byte` = 44 characters,
 `[64]byte` = 88 characters, including padding).
@@ -184,8 +216,8 @@ can check what they fetch against `textHash`.
 | `ContentChanged` | `listID`, `url`, `kind` (`deleted` or `modified`), `receiptID` |
 | `WitnessSlashed` | `pubkey`, `captureID` |
 
-There is no event for periodic checks: a chain emits nothing without a transaction.
-Witnesses read the realm state to find which watchlist pages are due.
+Events are for indexers and the web front end. Witnesses do not depend on them:
+they read `Captures` (see above).
 
 ## Witness rules
 
@@ -201,7 +233,7 @@ free public timelines, with retries.
 
 - After a `404`, the witness fetches another recent post of the same account.
   If that one answers, the status is deleted; if not, account unavailable.
-- A witness signs either only after two failed checks at least 10 minutes apart.
+- A witness signs a deletion only after two failed checks at least 10 minutes apart.
 - Each check uses the window that starts at the scheduled time, so witnesses
   sign the same `windowStart`.
 
