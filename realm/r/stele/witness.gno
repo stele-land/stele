@@ -46,6 +46,9 @@ func RegisterWitness(cur realm, pubkey [32]byte, operator string, proof [64]byte
 		panic("witness committee is full")
 	}
 
+	if !admissions[pubkey] {
+		panic("witness key is not admitted")
+	}
 	sent := unsafe.OriginSend()
 	if len(sent) != 1 || sent[0].Denom != witnessBondDenom || sent[0].Amount != witnessBond {
 		panic("send the exact witness bond in ugnot")
@@ -56,6 +59,7 @@ func RegisterWitness(cur realm, pubkey [32]byte, operator string, proof [64]byte
 	}
 	runtime.AssertOriginCall()
 	witnesses[pubkey] = Witness{Owner: caller.Address(), Operator: operator, Bond: sent[0].Amount}
+	delete(admissions, pubkey)
 	activeWitnessCount++
 }
 
@@ -83,6 +87,10 @@ func RequestWitnessExit(cur realm, pubkey [32]byte) {
 		panic("witness exit already requested")
 	}
 	runtime.AssertOriginCall()
+	startWitnessExit(pubkey, witness)
+}
+
+func startWitnessExit(pubkey [32]byte, witness Witness) {
 	witness.WithdrawAfter = time.Now().Unix() + witnessExitDelaySeconds
 	witnesses[pubkey] = witness
 	activeWitnessCount--

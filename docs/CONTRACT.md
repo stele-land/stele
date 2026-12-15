@@ -48,6 +48,10 @@ Required guard in these three functions, always as a pair:
 ## Witness-facing functions
 
 ```go
+// Deployer wallet only, no payment. Admission is consumed by registration.
+AdmitWitness(cur realm, pubkey [32]byte)
+EvictWitness(cur realm, pubkey [32]byte)
+
 // -send ugnot = bond. proof is the witness's Ed25519 registration signature.
 RegisterWitness(cur realm, pubkey [32]byte, operator string, proof [64]byte)
 
@@ -161,7 +165,11 @@ realm path, and each attestation is checked against it (see
 Byte arguments are passed as **base64** (`[32]byte` = 44 characters,
 `[64]byte` = 88 characters, including padding).
 
-`RegisterWitness` requires a direct wallet call and the exact bond in ugnot.
+The deployer admits a key before registration. Admission reserves no seat.
+`RegisterWitness` requires a direct wallet call, proof and the exact bond in
+ugnot. Only a successful registration consumes admission. `EvictWitness`
+revokes a pending admission or initiates the same delayed exit as the owner.
+Only the depositor can withdraw. Re-registration requires fresh admission.
 `GetWitness` returns the depositor (`Owner`), operator name, amount deposited
 (`Bond` in ugnot), and `WithdrawAfter` (Unix seconds, zero for an active witness).
 Requesting exit makes the witness inactive immediately. The bond stays locked
@@ -228,10 +236,9 @@ the bond is locked.
 **Demo limitations.** The threshold counts distinct bonded keys. A single
 wallet can register several keys and reach the threshold alone. Operator names
 are self-reported, so the signatures do not establish operator independence.
-An offline witness keeps its seat until its owner requests exit. If three of
-five witnesses go offline, the remaining two cannot certify receipts and a
-full committee cannot admit replacements. The current realm has no eviction
-mechanism or admin call to change k and n after deployment.
+The demo trusts the deployer to admit keys and evict offline witnesses.
+Eviction frees a seat immediately and preserves the 24-hour bond delay.
+The deployer cannot change k or n after deployment.
 
 **Windows.** `windowStart` is a multiple of the capture window. The realm
 accepts a receipt only if:

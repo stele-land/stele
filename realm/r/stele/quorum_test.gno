@@ -54,6 +54,9 @@ func TestThreeOfFiveRegisteredWitnesses(cur realm, t *testing.T) {
 	}
 	ctx := testing.GetContext()
 	ctx.ChainID = registrationChainID
+	oldAdmin := committeeAdmin
+	defer func() { committeeAdmin = oldAdmin }()
+	committeeAdmin = otherWallet
 	testing.SetContext(ctx)
 	// One wallet deliberately demonstrates that the threshold counts keys.
 	testing.SetOriginCaller(witnessOwner)
@@ -81,6 +84,10 @@ func TestThreeOfFiveRegisteredWitnesses(cur realm, t *testing.T) {
 		var proof [64]byte
 		copy(key[:], raw[:32])
 		copy(proof[:], raw[32:96])
+		testing.SetOriginCaller(committeeAdmin)
+		testing.SetOriginSend(nil)
+		AdmitWitness(cross(cur), key)
+		testing.SetOriginCaller(witnessOwner)
 		testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", witnessBond)))
 		RegisterWitness(cross(cur), key, registrationOperator, proof)
 		defer delete(witnesses, key)
