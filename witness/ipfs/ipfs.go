@@ -135,6 +135,9 @@ func (c *Client) Get(ctx context.Context, cid string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(text) > MaxText {
+		return nil, fmt.Errorf("%s: %w", cid, ErrTooLarge)
+	}
 	if sha256.Sum256(text) != hash {
 		return nil, fmt.Errorf("%s: gateway returned other content", cid)
 	}

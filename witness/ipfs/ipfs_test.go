@@ -95,6 +95,8 @@ func TestPut(t *testing.T) {
 }
 
 func TestGet(t *testing.T) {
+	big := make([]byte, MaxText+1)
+	bigCID := CID(sha256.Sum256(big))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("format") != "raw" || r.Header.Get("Accept") != "application/vnd.ipld.raw" {
 			http.Error(w, "not a raw block request", http.StatusBadRequest)
@@ -103,6 +105,8 @@ func TestGet(t *testing.T) {
 		switch strings.TrimPrefix(r.URL.Path, "/ipfs/") {
 		case vectorCID:
 			w.Write([]byte(vectorText))
+		case bigCID:
+			w.Write(big)
 		case CID(sha256.Sum256([]byte("original"))):
 			w.Write([]byte("tampered"))
 		default:
@@ -117,6 +121,9 @@ func TestGet(t *testing.T) {
 	}
 	if text, err := c.Get(context.Background(), CID(sha256.Sum256([]byte("original")))); err == nil {
 		t.Errorf("tampered content accepted: %q", text)
+	}
+	if _, err := c.Get(context.Background(), bigCID); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("text over MaxText with a matching CID: %v", err)
 	}
 	if _, err := c.Get(context.Background(), CID(sha256.Sum256([]byte("missing")))); !errors.Is(err, ErrNotFound) {
 		t.Errorf("missing block: %v", err)
