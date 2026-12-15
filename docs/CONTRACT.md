@@ -83,6 +83,15 @@ ReportEquivocation(cur realm, captureID uint64, windowStart int64,
 // Read only. Captures with an id greater than afterID, in id order,
 // at most limit lines (limit is capped at 100).
 Captures(afterID uint64, limit int) string
+
+// Read only. Certified receipts of a capture with a windowStart greater than
+// afterWindow, in window order, at most limit lines (capped at 100).
+// Panics if the capture does not exist.
+Receipts(captureID uint64, afterWindow int64, limit int) string
+
+// Read only. The text of a certified receipt, when it is stored on chain.
+// Panics if there is no such receipt or its text is not on chain.
+ReceiptText(captureID uint64, windowStart int64) string
 ```
 
 `Captures` returns one line per capture, fields separated by a single space:
@@ -122,6 +131,24 @@ with the last certified receipt and submits only on a change: another status,
 window `w` + 600 s, and signed with that window only if it is seen again.
 This is one query per page whatever the time the witness was offline, and it
 does not depend on how a node formats block results.
+
+`Receipts` returns one line per certified receipt, fields separated by a single
+space:
+
+```
+<windowStart> <status> <normVersion> <textHash> <textOnChain> <attestations>
+```
+
+| Field | Value |
+|---|---|
+| `textHash` | hex, all zeros when `status` is not `1` |
+| `textOnChain` | `1` if `ReceiptText` returns the text, `0` if it is on IPFS only |
+| `attestations` | hex of the `attestations` bytes of `SubmitReceipt`, as stored |
+
+Everything needed to check a receipt without trusting the realm or Stele is
+there: the signed message is rebuilt from these fields, the chain ID and the
+realm path, and each attestation is checked against it (see
+[VERIFY.md](VERIFY.md)).
 
 Byte arguments are passed as **base64** (`[32]byte` = 44 characters,
 `[64]byte` = 88 characters, including padding).
