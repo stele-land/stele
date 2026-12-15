@@ -25,9 +25,14 @@ func TestRunRetriesSameReceiptUntilQuorumAndSubmission(t *testing.T) {
 	want := attest.NewReceipt(capture.ID, window, plan.Available, "1", "text")
 	var observations, collections, submissions int
 	submissionErr := errors.New("submission failed")
+	journal, err := OpenJournal(t.TempDir(), signers[0])
+	if err != nil {
+		t.Fatal(err)
+	}
 	r := Runner{
 		Planner: &plan.Planner{Window: window},
 		Signer:  signers[0],
+		Journal: journal,
 		Quorum:  3,
 		Observe: func(context.Context, chain.Capture) (uint8, string, string, error) {
 			observations++
@@ -82,5 +87,67 @@ func TestRunRetriesSameReceiptUntilQuorumAndSubmission(t *testing.T) {
 	}
 	if observations != 1 || collections != 3 || submissions != 2 {
 		t.Fatalf("got %d observations, %d collections, %d submissions", observations, collections, submissions)
+	}
+}
+
+func TestRunRestoresSignedWindowAndChecksNextWindow(t *testing.T) {
+	seed := [32]byte{1}
+	signer, err := attest.NewSigner(seed[:], "dev", "gno.land/r/stele/stele")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	capture := chain.Capture{ID: 42, Kind: "page", EveryMinutes: 5, StartWindow: 300, LastWindow: 300}
+	text := "first observation"
+	observations := 0
+	var published []signed
+	newRunner := func() Runner {
+		t.Helper()
+		journal, err := OpenJournal(dir, signer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Runner{
+			Planner: &plan.Planner{Window: 300},
+			Signer:  signer,
+			Journal: journal,
+			Quorum:  3,
+			Observe: func(context.Context, chain.Capture) (uint8, string, string, error) {
+				observations++
+				return plan.Available, "1", text, nil
+			},
+			Collect: func(_ context.Context, receipt attest.Receipt, block [attest.AttestationSize]byte) ([][attest.AttestationSize]byte, error) {
+				published = append(published, signed{Receipt: receipt, Block: block})
+				return nil, nil
+			},
+			Active: func(context.Context, [32]byte) (bool, error) { return true, nil },
+			Submit: func(context.Context, attest.Receipt, string, []byte) error {
+				t.Fatal("submitted without quorum")
+				return nil
+			},
+		}
+	}
+
+	first := newRunner()
+	if err := first.Run(t.Context(), capture, 600); err != nil {
+		t.Fatal(err)
+	}
+	text = "changed after restart"
+	restarted := newRunner()
+	if err := restarted.Run(t.Context(), capture, 601); err != nil {
+		t.Fatal(err)
+	}
+	if len(published) != 2 || published[0] != published[1] || observations != 1 {
+		t.Fatalf("restart must publish the original block without observing again: %+v", published)
+	}
+
+	if err := restarted.Run(t.Context(), capture, 900); err != nil {
+		t.Fatal(err)
+	}
+	if len(published) != 4 || published[2] != published[0] || observations != 2 {
+		t.Fatalf("next window must check again and still collect the old receipt: %+v", published)
+	}
+	if want := attest.NewReceipt(capture.ID, 900, plan.Available, "1", text); published[3].Receipt != want {
+		t.Fatalf("got %+v, want %+v", published[3].Receipt, want)
 	}
 }

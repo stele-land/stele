@@ -32,6 +32,7 @@ func run(args []string) error {
 	flags := flag.NewFlagSet("run", flag.ContinueOnError)
 	dryRun := flags.Bool("dry-run", false, "print receipt calls as JSON without broadcasting")
 	key := flags.String("key", "", "witness key file")
+	state := flags.String("state-dir", "", "receipt journal directory (default: KEY.receipts)")
 	chainID := flags.String("chain", "", "chain ID")
 	realm := flags.String("realm", "", "deployed realm path")
 	rpc := flags.String("rpc", "", "realm RPC URL")
@@ -83,6 +84,14 @@ func run(args []string) error {
 		return errors.New("the local public key must belong to the dry-run committee")
 	}
 
+	if *state == "" {
+		*state = *key + ".receipts"
+	}
+	journal, err := check.OpenJournal(*state, signer)
+	if err != nil {
+		return fmt.Errorf("open receipt journal: %w", err)
+	}
+
 	exchange := peer.New(*chainID, *realm, endpoints, 2*captureWindow*time.Second)
 	pages, posts := page.NewClient(), xpost.NewClient()
 	output := json.NewEncoder(os.Stdout)
@@ -97,8 +106,9 @@ func run(args []string) error {
 				return xpost.Schedule(id, captureWindow)
 			},
 		},
-		Signer: signer,
-		Quorum: 3,
+		Signer:  signer,
+		Journal: journal,
+		Quorum:  3,
 		Observe: func(ctx context.Context, capture chain.Capture) (uint8, string, string, error) {
 			if capture.Kind == "post" {
 				handle, id, err := postTarget(capture.URL)

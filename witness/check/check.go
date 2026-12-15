@@ -3,6 +3,7 @@ package check
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -16,6 +17,7 @@ import (
 type Runner struct {
 	Planner *plan.Planner
 	Signer  *attest.Signer
+	Journal *Journal
 	Quorum  int
 	Observe func(context.Context, chain.Capture) (status uint8, normVersion, text string, err error)
 	// Collect publishes the local block and returns candidate blocks for the receipt.
@@ -25,85 +27,104 @@ type Runner struct {
 	// Submit returns nil after the receipt is certified.
 	Submit func(context.Context, attest.Receipt, string, []byte) error
 
-	pending map[uint64]signed
+	// completed tracks the last successfully delivered window in this process.
+	completed map[uint64]int64
 }
 
 type signed struct {
-	receipt attest.Receipt
-	text    string
-	block   [attest.AttestationSize]byte
+	Receipt attest.Receipt
+	Text    string
+	Block   [attest.AttestationSize]byte
 }
 
-// Run observes a due capture or retries delivery of its existing signature.
-// An observation is never repeated in the same window merely because
-// collection or submission failed.
+// Run schedules a new check independently of collection for older open windows.
 func (r *Runner) Run(ctx context.Context, capture chain.Capture, now int64) error {
-	if r.Planner == nil || r.Planner.Window <= 0 || r.Signer == nil ||
+	if r.Planner == nil || r.Planner.Window <= 0 || r.Signer == nil || r.Journal == nil ||
 		r.Quorum <= 0 || r.Observe == nil || r.Collect == nil || r.Active == nil || r.Submit == nil {
 		return fmt.Errorf("incomplete witness check configuration")
 	}
-	candidate, waiting := r.pending[capture.ID]
-	if waiting {
-		window := candidate.receipt.WindowStart
-		if capture.LastWindow >= window || now-window >= 2*r.Planner.Window {
-			delete(r.pending, capture.ID)
-			waiting = false
-		} else if now < window {
-			return nil
+	check, due, checkErr := r.Planner.Due(capture, now)
+	if checkErr == nil && due {
+		checkErr = r.observe(ctx, check, now)
+	}
+	current := now / r.Planner.Window * r.Planner.Window
+	for _, window := range []int64{current - r.Planner.Window, current} {
+		if window <= max(capture.LastWindow, r.completed[capture.ID]) {
+			continue
+		}
+		if err := r.deliver(ctx, capture.ID, window); err != nil {
+			checkErr = errors.Join(checkErr, err)
 		}
 	}
-	if !waiting {
-		check, due, err := r.Planner.Due(capture, now)
-		if err != nil || !due {
-			return err
-		}
-		status, version, text, err := r.Observe(ctx, capture)
-		if err != nil {
-			return err
-		}
-		receipt := attest.NewReceipt(capture.ID, check.Window, status, version, text)
-		if r.Planner.Observed(check, now, status, version, receipt.TextHash) != plan.Submit {
-			return nil
-		}
-		block, err := r.Signer.Sign(receipt)
-		if err != nil {
-			r.Planner.Forget(check)
-			return err
-		}
+	return checkErr
+}
+
+func (r *Runner) observe(ctx context.Context, check plan.Check, now int64) error {
+	_, found, err := r.Journal.load(check.Capture.ID, check.Window)
+	if err != nil || found {
+		return err
+	}
+	status, version, text, err := r.Observe(ctx, check.Capture)
+	if err != nil {
+		return err
+	}
+	receipt := attest.NewReceipt(check.Capture.ID, check.Window, status, version, text)
+	if r.Planner.Observed(check, now, status, version, receipt.TextHash) != plan.Submit {
+		return nil
+	}
+	block, err := r.Signer.Sign(receipt)
+	if err == nil {
 		if status != plan.Available {
 			text = ""
 		}
-		candidate = signed{receipt: receipt, text: text, block: block}
-		if r.pending == nil {
-			r.pending = make(map[uint64]signed)
-		}
-		r.pending[capture.ID] = candidate
+		_, err = r.Journal.reserve(signed{Receipt: receipt, Text: text, Block: block})
+	}
+	if err != nil {
+		r.Planner.Forget(check)
+	}
+	return err
+}
+
+func (r *Runner) deliver(ctx context.Context, captureID uint64, window int64) error {
+	candidate, found, err := r.Journal.load(captureID, window)
+	if err != nil || !found {
+		return err
+	}
+	if err := syncDirectory(r.Journal.dir); err != nil {
+		return err
 	}
 	bundle, err := r.bundle(ctx, candidate)
 	if err != nil || len(bundle) == 0 {
 		return err
 	}
-	if err := r.Submit(ctx, candidate.receipt, candidate.text, bundle); err != nil {
+	if err := r.Submit(ctx, candidate.Receipt, candidate.Text, bundle); err != nil {
 		return err
 	}
-	delete(r.pending, capture.ID)
+	if r.completed == nil {
+		r.completed = make(map[uint64]int64)
+	}
+	r.completed[captureID] = window
 	return nil
 }
 
 func (r *Runner) bundle(ctx context.Context, candidate signed) ([]byte, error) {
-	receipt := candidate.receipt
+	receipt := candidate.Receipt
 	digest, err := attest.Digest(r.Signer.ChainID, r.Signer.RealmPath, receipt.CaptureID,
 		receipt.WindowStart, receipt.Status, receipt.NormVersion, receipt.TextHash)
 	if err != nil {
 		return nil, err
 	}
-	blocks, err := r.Collect(ctx, receipt, candidate.block)
+	if [32]byte(candidate.Block[:32]) != r.Signer.PublicKey() ||
+		!attest.Verify(r.Signer.PublicKey(), digest, [64]byte(candidate.Block[32:])) {
+		return nil, fmt.Errorf("invalid local signature for capture %d window %d", receipt.CaptureID, receipt.WindowStart)
+	}
+	blocks, err := r.Collect(ctx, receipt, candidate.Block)
 	if err != nil {
 		return nil, err
 	}
 	seen := make(map[[32]byte]bool)
 	var bundle []byte
-	for _, block := range slices.Concat([][attest.AttestationSize]byte{candidate.block}, blocks) {
+	for _, block := range slices.Concat([][attest.AttestationSize]byte{candidate.Block}, blocks) {
 		key := [32]byte(block[:32])
 		if seen[key] || !attest.Verify(key, digest, [64]byte(block[32:])) {
 			continue

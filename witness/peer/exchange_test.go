@@ -46,9 +46,14 @@ func TestRunnerCollectsQuorumOverHTTP(t *testing.T) {
 	exchange := peer.New("dev", domain, append(endpoints, missing.URL), time.Minute)
 
 	called := false
+	journal, err := check.OpenJournal(t.TempDir(), local)
+	if err != nil {
+		t.Fatal(err)
+	}
 	runner := check.Runner{
 		Planner: &plan.Planner{Window: 300},
 		Signer:  local,
+		Journal: journal,
 		Quorum:  3,
 		Observe: func(context.Context, chain.Capture) (uint8, string, string, error) {
 			return plan.Available, "1", "text", nil
