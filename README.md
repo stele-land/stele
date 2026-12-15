@@ -53,7 +53,7 @@ The spike, its results and the analysis are in [#10](https://github.com/stele-la
 | Witness: reading the realm, check planner, IPFS | In review, [#7](https://github.com/stele-land/stele/pull/7), [#11](https://github.com/stele-land/stele/pull/11), [#13](https://github.com/stele-land/stele/pull/13) |
 | Verify a receipt yourself (Python and OpenSSL only) | In review, [#14](https://github.com/stele-land/stele/pull/14) |
 | Receipts and quorum in the realm | Signature checks in review ([#4](https://github.com/stele-land/stele/pull/4)), the rest to do |
-| Website | Not started |
+| Website | In review, [#18](https://github.com/stele-land/stele/pull/18) |
 
 ## Repository layout
 
@@ -61,7 +61,7 @@ The spike, its results and the analysis are in [#10](https://github.com/stele-la
 |---|---|
 | `realm/` | Gno packages: `p/attest`, `p/receipt`, `r/stele` |
 | `witness/` | Witness bot (Go) |
-| `web/` | Website (not started) |
+| `web/` | Website, in review in [#18](https://github.com/stele-land/stele/pull/18) |
 | `dev/` | Deployment script |
 | `docs/` | Interface contract and deployment guide |
 
