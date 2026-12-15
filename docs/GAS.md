@@ -7,16 +7,20 @@ checks only. Revisit the decision after simulating a complete receipt on Onyx.
 
 ## Reproduce
 
-From the repository root with Gno installed, run
+From the repository root with Gno and Python 3.8+ installed, run
 
 ```sh
-cd realm
-gno test -v -run '^TestGas' ./r/stele
+make gas
 ```
 
-Measured on 2026-12-15 with Gno revision `a9d308e52cfb7935e4462b68a004b83edfc394f3`
-and Stele verification code from `9f78283`. VM versions can change gas charges.
-Read the GAS line after each named test. Ignore unrelated GAS lines.
+The command runs `gno test -v -run '^TestGas' ./r/stele` from `realm/`.
+It fails if a test fails, a measurement is missing, or the two increments
+disagree or are nonpositive. CI prints the same report in the Gno tests job.
+
+On 2026-12-15 we built the [CI revision](../.github/workflows/ci.yml)
+`9f436b731621c782895e81897f33e265d73afef0` locally and reproduced the
+same totals as Gno `a9d308e52cfb7935e4462b68a004b83edfc394f3` using
+Stele verification code from `9f78283`. Other VM versions may charge differently.
 
 | Test family | 1 iteration | 2 iterations | 3 iterations | Gas per additional iteration |
 | --- | ---: | ---: | ---: | ---: |
