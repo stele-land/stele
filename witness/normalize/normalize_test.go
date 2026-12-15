@@ -90,6 +90,22 @@ func TestOTARanges(t *testing.T) {
 	}
 }
 
+func TestOTARangeEndBeforeStart(t *testing.T) {
+	for _, sel := range []string{
+		`{"startBefore":"#privacy","endBefore":"#tos"}`,
+		`{"startAfter":"#privacy","endAfter":"#tos"}`,
+		`{"startAfter":"#tos","endBefore":"#tos"}`,
+	} {
+		doc, err := ParseOTA([]byte(`{"name":"E","terms":{"Terms of Service":{"fetch":"https://e.com/tos","select":`+sel+`}}}`), "Terms of Service")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text, err := OTA([]byte(page), doc); err == nil {
+			t.Errorf("%s: got %q, want an error", sel, text)
+		}
+	}
+}
+
 func TestOTARejects(t *testing.T) {
 	doc, err := ParseOTA([]byte(`{"name":"E","terms":{"Terms of Service":{"fetch":"https://e.com/tos","select":"#missing"}}}`), "Terms of Service")
 	if err != nil {

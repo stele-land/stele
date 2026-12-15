@@ -138,22 +138,31 @@ func rangeText(root *html.Node, r *otaRange) (map[*html.Node]bool, error) {
 		return nil, err
 	}
 	in := map[*html.Node]bool{}
-	inside := false
+	inside, started, reversed := false, false, false
+	open := func() {
+		inside, started = true, true
+	}
+	shut := func() {
+		if !started {
+			reversed = true
+		}
+		inside = false
+	}
 	walk(root,
 		func(n *html.Node) {
 			if n == start && startBefore {
-				inside = true
+				open()
 			}
 			if n == end && endBefore {
-				inside = false
+				shut()
 			}
 		},
 		func(n *html.Node) {
 			if n == start && !startBefore {
-				inside = true
+				open()
 			}
 			if n == end && !endBefore {
-				inside = false
+				shut()
 			}
 		},
 		func(n *html.Node) {
@@ -161,6 +170,9 @@ func rangeText(root *html.Node, r *otaRange) (map[*html.Node]bool, error) {
 				in[n] = true
 			}
 		})
+	if reversed {
+		return nil, fmt.Errorf("range end %q comes before its start %q", endCSS, startCSS)
+	}
 	return in, nil
 }
 
