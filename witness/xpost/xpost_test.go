@@ -145,6 +145,19 @@ func TestDeletionNeedsFxTwitter(t *testing.T) {
 	if obs, err := down.server(t).Observe(context.Background(), "agency", "10", "11"); err == nil {
 		t.Errorf("FxTwitter down: got %+v, want an error", obs)
 	}
+	for name, body := range map[string]string{
+		"no message":         `{"code":404}`,
+		"unexpected message": `{"code":404,"message":"PRIVATE_TWEET","tweet":null}`,
+	} {
+		x := &fakeX{
+			synd:     synd,
+			fx:       map[string]string{"/agency/status/10": body},
+			fxStatus: map[string]int{"/agency/status/10": http.StatusNotFound},
+		}
+		if obs, err := x.server(t).Observe(context.Background(), "agency", "10", "11"); err == nil {
+			t.Errorf("FxTwitter 404 with %s: got %+v, want an error", name, obs)
+		}
+	}
 	garbage := &fakeX{synd: synd, fx: map[string]string{"/agency/status/10": `<html>`}}
 	if obs, err := garbage.server(t).Observe(context.Background(), "agency", "10", "11"); err == nil {
 		t.Errorf("FxTwitter not JSON: got %+v, want an error", obs)
@@ -258,6 +271,18 @@ func TestToken(t *testing.T) {
 	for _, id := range []string{"2132656873639928129", "1"} {
 		if tok := Token(id); tok == "" || strings.ContainsAny(tok, "0.") {
 			t.Errorf("Token(%s) = %q", id, tok)
+		}
+	}
+}
+
+func TestCeilWindow(t *testing.T) {
+	for in, want := range map[int64]int64{
+		1797303600000: 1797303600000,
+		1797303600001: 1797303900000,
+		1797303899999: 1797303900000,
+	} {
+		if got := ceilWindow(in, 300000); got != want {
+			t.Errorf("ceilWindow(%d) = %d, want %d", in, got, want)
 		}
 	}
 }

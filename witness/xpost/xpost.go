@@ -177,8 +177,9 @@ func (c *Client) fxNotFound(ctx context.Context, handle, id string) (bool, error
 		}
 		body, err := c.get(ctx, c.FxTwitterURL+"/"+handle+"/status/"+id)
 		var answer struct {
-			Code  int `json:"code"`
-			Tweet *struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+			Tweet   *struct {
 				ID string `json:"id"`
 			} `json:"tweet"`
 		}
@@ -193,12 +194,12 @@ func (c *Client) fxNotFound(ctx context.Context, handle, id string) (bool, error
 			continue
 		}
 		switch {
-		case answer.Code == http.StatusNotFound && answer.Tweet == nil:
+		case answer.Code == http.StatusNotFound && answer.Message == "NOT_FOUND" && answer.Tweet == nil:
 			return true, nil
 		case answer.Code == http.StatusOK && answer.Tweet != nil && answer.Tweet.ID == id:
 			return false, nil
 		}
-		last = fmt.Errorf("fxtwitter: unexpected answer code %d", answer.Code)
+		last = fmt.Errorf("fxtwitter: unexpected answer code %d, message %q", answer.Code, answer.Message)
 	}
 	return false, fmt.Errorf("fxtwitter: %w", last)
 }
