@@ -67,7 +67,7 @@ TrackPost(cur realm, listID uint64, pubkey [32]byte, url string) uint64
 SubmitReceipt(cur realm, captureID uint64, windowStart int64,
     status uint8, normVersion string, textHash [32]byte, text string,
     attestations []byte)
-// attestations: k blocks of 96 bytes = public key (32) || signature (64)
+// attestations: k to n blocks of 96 bytes = public key (32) || signature (64)
 
 // A dissenting witness records what it saw.
 SubmitAttestation(cur realm, captureID uint64, windowStart int64,
@@ -218,6 +218,12 @@ The realm rebuilds this message with `runtime.ChainID()` and its own path,
 then checks it with `crypto/ed25519.Verify(pubkey, digest, signature)`.
 
 ## Receipts
+
+**Quorum.** Each of the k to n blocks must contain a distinct active witness
+key and a valid signature over the same digest. Reject the entire bundle on
+any invalid block, including extras beyond k. The realm admits at most n
+active witness keys. Requesting exit frees a seat immediately, even while
+the bond is locked.
 
 **Windows.** `windowStart` is a multiple of the capture window. The realm
 accepts a receipt only if:

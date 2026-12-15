@@ -25,6 +25,7 @@ func TestRegisterWitnessWithProof(cur realm, t *testing.T) {
 	}
 	key, proof := registrationProofFixture(t)
 	defer delete(witnesses, key)
+	defer func() { activeWitnessCount = 0 }()
 
 	const deposit = 100_000_000
 	ctx := testing.GetContext()
@@ -34,6 +35,9 @@ func TestRegisterWitnessWithProof(cur realm, t *testing.T) {
 	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", deposit)))
 
 	RegisterWitness(cross(cur), key, registrationOperator, proof)
+	if activeWitnessCount != 1 {
+		t.Fatal("registration did not occupy a committee seat")
+	}
 
 	want := Witness{Owner: witnessOwner, Operator: registrationOperator, Bond: deposit}
 	if got, exists := GetWitness(key); !exists || got != want {
@@ -141,6 +145,7 @@ func TestWitnessExitAndWithdrawal(cur realm, t *testing.T) {
 	testing.SetOriginCaller(witnessOwner)
 	// Seed a bonded witness independently of the test package's deployment path.
 	witnesses[key] = Witness{Owner: witnessOwner, Operator: "operator", Bond: deposit}
+	activeWitnessCount = 1
 	testing.IssueCoins(realmAddress, bond)
 	bank := banker.NewReadonlyBanker()
 	startingBalance := bank.GetCoin(witnessOwner, "ugnot")

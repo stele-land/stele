@@ -20,6 +20,7 @@ const (
 
 var witnessBond int64 = 100_000_000
 var witnesses = make(map[[32]byte]Witness)
+var activeWitnessCount int
 
 // Witness records who deposited the bond and when it can be reclaimed.
 type Witness struct {
@@ -41,6 +42,9 @@ func RegisterWitness(cur realm, pubkey [32]byte, operator string, proof [64]byte
 	if _, exists := witnesses[pubkey]; exists {
 		panic("witness key is already registered")
 	}
+	if activeWitnessCount >= quorumN {
+		panic("witness committee is full")
+	}
 
 	sent := unsafe.OriginSend()
 	if len(sent) != 1 || sent[0].Denom != witnessBondDenom || sent[0].Amount != witnessBond {
@@ -52,6 +56,7 @@ func RegisterWitness(cur realm, pubkey [32]byte, operator string, proof [64]byte
 	}
 	runtime.AssertOriginCall()
 	witnesses[pubkey] = Witness{Owner: caller.Address(), Operator: operator, Bond: sent[0].Amount}
+	activeWitnessCount++
 }
 
 // registrationDigest encodes the proof of possession message from CONTRACT.md.
@@ -80,6 +85,7 @@ func RequestWitnessExit(cur realm, pubkey [32]byte) {
 	runtime.AssertOriginCall()
 	witness.WithdrawAfter = time.Now().Unix() + witnessExitDelaySeconds
 	witnesses[pubkey] = witness
+	activeWitnessCount--
 }
 
 // WithdrawWitnessBond returns the deposited bond after the exit delay.
