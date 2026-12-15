@@ -217,8 +217,10 @@ derives from the hash:
 textCid = "b" + base32lower(0x01 0x55 0x12 0x20 || textHash)
 ```
 
-With Kubo: `ipfs add --cid-version 1 --raw-leaves --chunker size-1048576`. Readers
-can check what they fetch against `textHash`.
+With Kubo: `ipfs add --cid-version 1 --raw-leaves --chunker size-1048576`, or
+`ipfs block put --cid-codec raw --mhtype sha2-256`. Both give this CID for a text
+of at most 1 MiB. A longer text is not stored on IPFS. Readers check
+what they fetch against `textHash`, so any gateway will do.
 
 ## Events emitted by the realm (`chain.Emit`)
 
