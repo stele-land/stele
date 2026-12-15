@@ -23,3 +23,6 @@ dev/data/
 
 # Python
 __pycache__/
+
+# Local witness receipt journals
+*.key.receipts/
