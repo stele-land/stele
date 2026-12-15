@@ -225,6 +225,18 @@ they read `Captures` (see above).
 key; a missing post answers `404`). New posts of a watched account are found from
 free public timelines, with retries.
 
+The text of a post is `@<handle>`, a newline, then the post text with every
+`t.co` link replaced by its expanded URL and media links removed. Link targets
+are not compared across sources: X and FxTwitter can disagree on `http` versus
+`https` for the same link.
+
+A **long post** (the syndication answer has `note_tweet`) is truncated in the
+syndication text. Its full text comes from `api.fxtwitter.com/<handle>/status/<id>`
+(`raw_text` and its facets). That answer is accepted only if it is for the same
+post id and author, and if its displayed text (links as displayed, media links
+removed) starts with the displayed syndication text. Otherwise the witness does
+not sign for that window.
+
 | When | Check |
 |---|---|
 | At discovery | first receipt |
