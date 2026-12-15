@@ -91,7 +91,7 @@ func TestOTARanges(t *testing.T) {
 }
 
 func TestOTARejects(t *testing.T) {
-	doc, err := ParseOTA([]byte(`{"name":"E","terms":{"Terms of Service":{"select":"#missing"}}}`), "Terms of Service")
+	doc, err := ParseOTA([]byte(`{"name":"E","terms":{"Terms of Service":{"fetch":"https://e.com/tos","select":"#missing"}}}`), "Terms of Service")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,8 +100,10 @@ func TestOTARejects(t *testing.T) {
 	}
 	for _, decl := range []string{
 		`{"name":"E","terms":{"Privacy Policy":{"select":"body"}}}`,
-		`{"name":"E","terms":{"Terms of Service":{"select":"body","executeClientScripts":true}}}`,
-		`{"name":"E","terms":{"Terms of Service":{"select":"body","filter":["removeAds"]}}}`,
+		`{"name":"E","terms":{"Terms of Service":{"fetch":"https://e.com/tos","select":"body","executeClientScripts":true}}}`,
+		`{"name":"E","terms":{"Terms of Service":{"fetch":"https://e.com/tos","select":"body","filter":["removeAds"]}}}`,
+		`{"name":"E","terms":{"Terms of Service":{"combine":[{"fetch":"https://e.com/a","select":"body"}]}}}`,
+		`{"name":"E","terms":{"Terms of Service":{"select":"body"}}}`,
 		`not json`,
 	} {
 		if _, err := ParseOTA([]byte(decl), "Terms of Service"); err == nil {

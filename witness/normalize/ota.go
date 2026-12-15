@@ -12,7 +12,8 @@ import (
 
 // Open Terms Archive declarations: https://docs.opentermsarchive.org/terms/reference/declaration/
 // Supported: fetch, select and remove, with CSS selectors and ranges.
-// Declarations that need executeClientScripts or filters are rejected.
+// Declarations that need executeClientScripts, filters or combine (a text
+// assembled from several pages) are rejected.
 
 type OTADoc struct {
 	Fetch                string          `json:"fetch"`
@@ -20,6 +21,7 @@ type OTADoc struct {
 	Remove               json.RawMessage `json:"remove"`
 	ExecuteClientScripts bool            `json:"executeClientScripts"`
 	Filter               json.RawMessage `json:"filter"`
+	Combine              json.RawMessage `json:"combine"`
 }
 
 type otaDeclaration struct {
@@ -55,8 +57,11 @@ func ParseOTA(raw []byte, typ string) (OTADoc, error) {
 	if !ok {
 		return OTADoc{}, fmt.Errorf("ota declaration %q: no %q document", d.Name, typ)
 	}
-	if doc.ExecuteClientScripts || len(doc.Filter) > 0 {
-		return OTADoc{}, fmt.Errorf("ota declaration %q: needs scripts or filters, not supported", d.Name)
+	if doc.ExecuteClientScripts || len(doc.Filter) > 0 || len(doc.Combine) > 0 {
+		return OTADoc{}, fmt.Errorf("ota declaration %q: needs scripts, filters or combine, not supported", d.Name)
+	}
+	if doc.Fetch == "" {
+		return OTADoc{}, fmt.Errorf("ota declaration %q: %q has no fetch URL", d.Name, typ)
 	}
 	return doc, nil
 }
