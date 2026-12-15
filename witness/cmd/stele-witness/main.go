@@ -13,6 +13,7 @@ import (
 const usage = `usage:
   stele-witness keygen -key FILE
   stele-witness proof -key FILE -chain ID -realm PATH -owner ADDRESS -operator NAME
+  stele-witness run --dry-run -key FILE -chain ID -realm PATH -rpc URL -committee KEYS -peers URLS
 `
 
 func main() {
@@ -26,6 +27,8 @@ func main() {
 		err = keygen(os.Args[2:])
 	case "proof":
 		err = proof(os.Args[2:])
+	case "run":
+		err = run(os.Args[2:])
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
