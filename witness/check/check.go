@@ -6,14 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 
 	"github.com/stele-land/stele/witness/attest"
 	"github.com/stele-land/stele/witness/chain"
 	"github.com/stele-land/stele/witness/plan"
 )
 
-// Runner processes one capture at a time. Call Run on each poll, including
-// while a receipt is waiting for peers. Keep one Runner per signing key.
+// Runner processes scheduled captures for one signing key. Call RunBatch on
+// each poll, including while receipts are waiting for peers.
 type Runner struct {
 	Planner *plan.Planner
 	Signer  *attest.Signer
@@ -26,6 +27,8 @@ type Runner struct {
 	Active func(context.Context, [32]byte) (bool, error)
 	// Submit returns nil after the receipt is certified.
 	Submit func(context.Context, attest.Receipt, string, []byte) error
+
+	mu sync.Mutex // protects Planner and completed
 
 	// completed tracks the last successfully delivered window in this process.
 	completed map[uint64]int64
@@ -47,12 +50,17 @@ func (r *Runner) Run(ctx context.Context, capture chain.Capture, now int64) erro
 	if err := r.Journal.Prune(current - 2*r.Planner.Window); err != nil {
 		return fmt.Errorf("prune receipt journal: %w", err)
 	}
+	r.mu.Lock()
 	check, due, checkErr := r.Planner.Due(capture, now)
+	r.mu.Unlock()
 	if checkErr == nil && due {
 		checkErr = r.observe(ctx, check, now)
 	}
 	for _, window := range []int64{current - r.Planner.Window, current} {
-		if window <= max(capture.LastWindow, r.completed[capture.ID]) {
+		r.mu.Lock()
+		completed := r.completed[capture.ID]
+		r.mu.Unlock()
+		if window <= max(capture.LastWindow, completed) {
 			continue
 		}
 		if err := r.deliver(ctx, capture.ID, window); err != nil {
@@ -72,7 +80,10 @@ func (r *Runner) observe(ctx context.Context, check plan.Check, now int64) error
 		return err
 	}
 	receipt := attest.NewReceipt(check.Capture.ID, check.Window, status, version, text)
-	if r.Planner.Observed(check, now, status, version, receipt.TextHash) != plan.Submit {
+	r.mu.Lock()
+	decision := r.Planner.Observed(check, now, status, version, receipt.TextHash)
+	r.mu.Unlock()
+	if decision != plan.Submit {
 		return nil
 	}
 	if status != plan.Available {
@@ -80,7 +91,9 @@ func (r *Runner) observe(ctx context.Context, check plan.Check, now int64) error
 	}
 	err = r.Journal.reserve(r.Signer, receipt, text)
 	if err != nil {
+		r.mu.Lock()
 		r.Planner.Forget(check)
+		r.mu.Unlock()
 	}
 	return err
 }
@@ -100,6 +113,8 @@ func (r *Runner) deliver(ctx context.Context, captureID uint64, window int64) er
 	if err := r.Submit(ctx, candidate.Receipt, candidate.Text, bundle); err != nil {
 		return err
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.completed == nil {
 		r.completed = make(map[uint64]int64)
 	}

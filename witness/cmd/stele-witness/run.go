@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -26,7 +27,10 @@ import (
 	"github.com/stele-land/stele/witness/xpost"
 )
 
-const captureWindow = 300
+const (
+	captureWindow  = 300
+	captureWorkers = 4
+)
 
 func run(args []string) error {
 	flags := flag.NewFlagSet("run", flag.ContinueOnError)
@@ -93,8 +97,9 @@ func run(args []string) error {
 	}
 
 	exchange := peer.New(*chainID, *realm, endpoints, 2*captureWindow*time.Second)
-	pages, posts := page.NewClient(), xpost.NewClient()
+	pages, posts := page.NewPublicClient(), xpost.NewClient()
 	output := json.NewEncoder(os.Stdout)
+	var outputMu sync.Mutex
 	runner := check.Runner{
 		Planner: &plan.Planner{
 			Window: captureWindow,
@@ -130,6 +135,8 @@ func run(args []string) error {
 			if err != nil {
 				return err
 			}
+			outputMu.Lock()
+			defer outputMu.Unlock()
 			return output.Encode(call)
 		},
 	}
@@ -153,21 +160,12 @@ func run(args []string) error {
 	ticker := time.NewTicker(*poll)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		current := time.Now().Unix() / captureWindow * captureWindow
-		if err := journal.Prune(current - 2*captureWindow); err != nil {
-			return fmt.Errorf("prune receipt journal: %w", err)
-		}
 		captures, err := client.Captures(ctx, *realm)
 		if err != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "Read captures: %v\n", err)
 		}
-		for _, capture := range captures {
-			if ctx.Err() != nil {
-				break
-			}
-			if err := runner.Run(ctx, capture, time.Now().Unix()); err != nil && ctx.Err() == nil {
-				fmt.Fprintf(os.Stderr, "Capture %d: %v\n", capture.ID, err)
-			}
+		if err := runner.RunBatch(ctx, captures, captureWorkers); err != nil && ctx.Err() == nil {
+			fmt.Fprintf(os.Stderr, "Process captures: %v\n", err)
 		}
 		select {
 		case <-ctx.Done():

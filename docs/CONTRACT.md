@@ -244,6 +244,10 @@ capture polling still run. Dry-run does not sign a wallet transaction or
 broadcast it. X observations that need another post as a probe are skipped
 when no probe is available.
 
+Page capture requests connect only to public IP addresses, including after
+redirects. Each poll processes up to four captures concurrently and queues
+captures with the earliest expiring receipt windows first.
+
 Reuse the receipt journal across restarts. It defaults to `KEY.receipts`
 next to the signing key and can be set with `-state-dir`. It stores signed
 observations and their normalized text. Keep the same journal with the key
