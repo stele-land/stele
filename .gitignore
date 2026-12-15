@@ -20,3 +20,6 @@ web/out/
 .DS_Store
 dev/data/
 *.log
+
+# Python
+__pycache__/
