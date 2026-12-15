@@ -6,7 +6,7 @@ COMPOSE := docker compose -f dev/compose.yaml
 .PHONY: up down logs
 
 up:
-	$(COMPOSE) up -d --wait
+	$(COMPOSE) up -d --wait --build
 
 down:
 	$(COMPOSE) down -v
