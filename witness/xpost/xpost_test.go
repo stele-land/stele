@@ -165,6 +165,46 @@ func TestEditedThenDeleted(t *testing.T) {
 	}
 }
 
+// The answer X served for a post BFMTV deleted during the T09 runs.
+const deletedTombstone = `{"__typename":"TweetTombstone","tombstone":{"text":{"entities":[{"from_index":42,"ref":{"__typename":"TimelineUrl","url":"https://help.x.com/rules-and-policies/notices-on-x","url_type":"ExternalUrl"},"to_index":52}],"rtl":false,"text":"This post was deleted by the post author. Learn more"}}}`
+
+func TestObserveDeletedByAuthor(t *testing.T) {
+	x := &fakeX{
+		synd:     map[string]string{"10": deletedTombstone},
+		fx:       map[string]string{"/agency/status/10": fxNotFound},
+		fxStatus: map[string]int{"/agency/status/10": http.StatusNotFound},
+	}
+	obs, err := x.server(t).Observe(context.Background(), "agency", "10", "")
+	if err != nil || obs.Status != Deleted || obs.PostID != "10" {
+		t.Fatalf("obs = %+v, %v", obs, err)
+	}
+
+	stale := `{"__typename":"Tweet","id_str":"10","isStaleEdit":true,"text":"Old text",
+"user":{"screen_name":"agency"},"edit_control":{"edit_tweet_ids":["10","12"]}}`
+	x = &fakeX{
+		synd:     map[string]string{"10": stale, "12": deletedTombstone},
+		fx:       map[string]string{"/agency/status/12": fxNotFound},
+		fxStatus: map[string]int{"/agency/status/12": http.StatusNotFound},
+	}
+	obs, err = x.server(t).Observe(context.Background(), "agency", "10", "")
+	if err != nil || obs.Status != Deleted || obs.PostID != "12" {
+		t.Fatalf("edited then deleted: %+v, %v", obs, err)
+	}
+
+	still := &fakeX{synd: map[string]string{"10": deletedTombstone}, fx: map[string]string{"/agency/status/10": fxFound("10")}}
+	if obs, err := still.server(t).Observe(context.Background(), "agency", "10", ""); err == nil {
+		t.Errorf("FxTwitter still has the post: got %+v, want an error", obs)
+	}
+	down := &fakeX{synd: map[string]string{"10": deletedTombstone}, fxFails: 99}
+	if obs, err := down.server(t).Observe(context.Background(), "agency", "10", ""); err == nil {
+		t.Errorf("FxTwitter down: got %+v, want an error", obs)
+	}
+	other := &fakeX{synd: map[string]string{"10": `{"__typename":"TweetTombstone","tombstone":{"text":{"text":"You're unable to view this Post because this account owner limits who can view their Posts."}}}`}}
+	if obs, err := other.server(t).Observe(context.Background(), "agency", "10", ""); err == nil {
+		t.Errorf("protected account: got %+v, want an error", obs)
+	}
+}
+
 func TestObserveRejects(t *testing.T) {
 	x := &fakeX{
 		synd: map[string]string{

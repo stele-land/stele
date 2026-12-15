@@ -65,6 +65,9 @@ func (c *Client) Observe(ctx context.Context, handle, id, probeID string) (Obser
 	if err != nil {
 		return Observation{}, err
 	}
+	if obs, ok, err := c.tombstone(ctx, handle, id, body); ok {
+		return obs, err
+	}
 	meta, err := parseMeta(body, handle, id)
 	if err != nil {
 		return Observation{}, err
@@ -80,6 +83,9 @@ func (c *Client) Observe(ctx context.Context, handle, id, probeID string) (Obser
 		}
 		if err != nil {
 			return Observation{}, fmt.Errorf("post %s, latest edit %s: %w", id, latest, err)
+		}
+		if obs, ok, err := c.tombstone(ctx, handle, latest, body); ok {
+			return obs, err
 		}
 		if meta, err = parseMeta(body, handle, latest); err != nil {
 			return Observation{}, err
@@ -97,6 +103,38 @@ func (c *Client) Observe(ctx context.Context, handle, id, probeID string) (Obser
 		return Observation{}, fmt.Errorf("post %s: %w", id, err)
 	}
 	return Observation{Status: Available, PostID: id, Text: text}, nil
+}
+
+// deletedByAuthor is the tombstone X serves, with lang=en, for a post its
+// author deleted. Syndication answers 200 with it, not 404.
+const deletedByAuthor = "This post was deleted by the post author."
+
+// tombstone handles a TweetTombstone answer. ok is false for any other answer.
+// Only a post deleted by its author is certified, after FxTwitter confirms it;
+// any other tombstone (protected account, restricted post) is an error.
+func (c *Client) tombstone(ctx context.Context, handle, id string, body []byte) (obs Observation, ok bool, err error) {
+	var t struct {
+		Typename  string `json:"__typename"`
+		Tombstone struct {
+			Text struct {
+				Text string `json:"text"`
+			} `json:"text"`
+		} `json:"tombstone"`
+	}
+	if json.Unmarshal(body, &t) != nil || t.Typename != "TweetTombstone" {
+		return Observation{}, false, nil
+	}
+	if !strings.HasPrefix(t.Tombstone.Text.Text, deletedByAuthor) {
+		return Observation{}, true, fmt.Errorf("post %s: %w: %q", id, normalize.ErrNotPublicPost, t.Tombstone.Text.Text)
+	}
+	gone, err := c.fxNotFound(ctx, handle, id)
+	if err != nil {
+		return Observation{}, true, fmt.Errorf("post %s: %w", id, err)
+	}
+	if !gone {
+		return Observation{}, true, fmt.Errorf("post %s: tombstone says deleted but FxTwitter still has it", id)
+	}
+	return Observation{Status: Deleted, PostID: id}, true, nil
 }
 
 // missing handles a post that answers 404 on syndication. A post can be
