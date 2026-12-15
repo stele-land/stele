@@ -1,16 +1,30 @@
-# Stele interface contract — v1
+# Stele interface contract — v2
 
 This document is the single source of truth between the realm and the witness bot.
 
+## Changes from v1
+
+- The quorum is on the normalized text only. `rawHash` and `cid` are removed
+  from the signed message and from every call: T09 showed that the raw bytes
+  differ between fetches for about 4 pages in 10 even when the text is identical.
+- Each receipt carries a `status` (available, deleted, account unavailable) and
+  the normalization version.
+- After the first receipt of a capture, witnesses submit a new receipt only when
+  the state changes. Receipts of a capture are ordered by window.
+- The on-chain text is accepted only if it hashes to `textHash`.
+- Witnesses can track new posts of watched X accounts with `TrackPost`.
+- Witnesses find their work by reading `Captures` with `vm/qeval`, not by
+  scanning blocks for events.
+
 ## Parameters (adjustable by the realm admin)
 
-| Parameter | v1 value |
+| Parameter | v2 value |
 |---|---|
 | Quorum k / n | 3 / 5 |
 | Minimum capture price | 250000 ugnot |
 | Witness bond | 100000000 ugnot |
 | Capture window | 300 seconds |
-| Max short text | 1024 bytes |
+| Max on-chain text | 1024 bytes |
 | Max `operator` length | 64 characters |
 
 ## User-facing functions (direct wallet calls only)
@@ -19,9 +33,10 @@ This document is the single source of truth between the realm and the witness bo
 // -send ugnot = escrow. Returns the capture id.
 Capture(cur realm, url string) uint64
 
-// Creates a watchlist. everyMinutes >= 60.
-CreateWatchlist(cur realm, name string, urls string, everyMinutes int) uint64
-// urls: one URL per line (string slices cannot be passed as call arguments)
+// Creates a watchlist. everyMinutes >= 60 and a multiple of 5.
+CreateWatchlist(cur realm, name string, targets string, everyMinutes int) uint64
+// targets: one per line, a page URL or an X account (https://x.com/<handle>)
+// (string slices cannot be passed as call arguments)
 
 // -send ugnot = funds the watchlist pot.
 Fund(cur realm, listID uint64)
@@ -43,22 +58,105 @@ GetWitness(pubkey [32]byte) (Witness, bool)
 RequestWitnessExit(cur realm, pubkey [32]byte)
 WithdrawWitnessBond(cur realm, pubkey [32]byte)
 
+// Opens a capture for a new post of an X account in the watchlist.
+// Direct wallet call by the depositor of an active witness. Returns the capture
+// id, or the existing one if the post is already tracked.
+TrackPost(cur realm, listID uint64, pubkey [32]byte, url string) uint64
+
 // The aggregated receipt, submitted by a single witness.
 SubmitReceipt(cur realm, captureID uint64, windowStart int64,
-    textHash [32]byte, rawHash [32]byte, cid string, shortText string,
+    status uint8, normVersion string, textHash [32]byte, text string,
     attestations []byte)
 // attestations: k blocks of 96 bytes = public key (32) || signature (64)
 
 // A dissenting witness records what it saw.
 SubmitAttestation(cur realm, captureID uint64, windowStart int64,
-    textHash [32]byte, rawHash [32]byte, cid string, attestation []byte)
+    status uint8, normVersion string, textHash [32]byte, attestation []byte)
 // attestation: a single 96-byte block
 
 // Two conflicting signatures from the same witness, same capture, same window.
 ReportEquivocation(cur realm, captureID uint64, windowStart int64,
     pubkey [32]byte, versionA []byte, versionB []byte)
-// version: textHash (32) || rawHash (32) || cid length (2, big-endian) || cid || signature (64)
+// version: status (1) || normVersion length (2, big-endian) || normVersion
+//          || textHash (32) || signature (64)
+
+// Read only. Captures with an id greater than afterID, in id order,
+// at most limit lines (limit is capped at 100).
+Captures(afterID uint64, limit int) string
+
+// Read only. Certified receipts of a capture with a windowStart greater than
+// afterWindow, in window order, at most limit lines (capped at 100).
+// Panics if the capture does not exist.
+Receipts(captureID uint64, afterWindow int64, limit int) string
+
+// Read only. The text of a certified receipt, when it is stored on chain.
+// Panics if there is no such receipt or its text is not on chain.
+ReceiptText(captureID uint64, windowStart int64) string
 ```
+
+`Captures` returns one line per capture, fields separated by a single space:
+
+```
+<id> <kind> <everyMinutes> <startWindow> <lastWindow> <lastStatus> <lastNormVersion> <lastTextHash> <url>
+```
+
+| Field | Value |
+|---|---|
+| `kind` | `once` (from `Capture`), `page` (watchlist page), `post` (from `TrackPost`) |
+| `everyMinutes` | check interval of the watchlist for `page`, `0` otherwise |
+| `startWindow` | first window starting at or after the capture was created (the `windowStart` of `CaptureRequested`) |
+| `lastWindow`, `lastStatus` | last certified receipt, `0` before the first one |
+| `lastNormVersion` | `normVersion` of the last certified receipt, `-` before the first one |
+| `lastTextHash` | hex of the last certified `textHash`, `-` before the first one |
+
+`url` is last because it is the only free-form field. The realm rejects URLs
+that contain whitespace, and a `normVersion` that is empty, is `-` or contains
+whitespace, so a line always splits into exactly nine fields and `-` only ever
+means "no receipt yet". Readers still decide with `lastWindow`: `0` means no
+receipt, and then `lastNormVersion` and `lastTextHash` must be `-`.
+A witness reads every page with `afterID` set to the last id of the previous
+page, until a page has fewer than `limit` lines.
+
+**Check windows.** Every witness must pick the same `windowStart`, whenever it
+read the capture, so check windows depend only on the capture:
+
+- first receipt, for every kind: `startWindow`. If it passes without a certified
+  receipt, `startWindow` + 1 h, + 2 h, and so on, until one is certified;
+- `once`: nothing after the first receipt;
+- `page`: every window that is a multiple of `everyMinutes` × 60 seconds;
+- `post`: the X schedule below.
+
+A witness checks during the window, or the next one at the latest, since the
+realm accepts a receipt until the end of the next window. It compares what it fetches
+with the last certified receipt and submits only on a change: another status,
+`textHash` or `normVersion`. A deletion seen in window `w` is checked again in
+window `w` + 600 s, and signed with that window only if it is seen again.
+The two observations must be at least 600 s apart in real time: a witness that
+first saw the deletion at `t` makes the second observation at or after
+`max(w + 600, t + 600)`. Since `t < w + 600` (the realm accepts `w` until then),
+that time always falls before `w` + 1200 s, while the confirming window is still
+accepted. Every witness signs the same `windowStart`, `w` + 600 s, whatever time
+it made its first observation.
+This is one query per page whatever the time the witness was offline, and it
+does not depend on how a node formats block results.
+
+`Receipts` returns one line per certified receipt, fields separated by a single
+space:
+
+```
+<windowStart> <status> <normVersion> <textHash> <textOnChain> <attestations>
+```
+
+| Field | Value |
+|---|---|
+| `textHash` | hex, all zeros when `status` is not `1` |
+| `textOnChain` | `1` if `ReceiptText` returns the text, `0` if it is on IPFS only |
+| `attestations` | hex of the `attestations` bytes of `SubmitReceipt`, as stored |
+
+Everything needed to check a receipt without trusting the realm or Stele is
+there: the signed message is rebuilt from these fields, the chain ID and the
+realm path, and each attestation is checked against it (see
+[VERIFY.md](VERIFY.md)).
 
 Byte arguments are passed as **base64** (`[32]byte` = 44 characters,
 `[64]byte` = 88 characters, including padding).
@@ -94,58 +192,198 @@ Registration test vector using the test key below:
 | Digest | `aea765155b8148dc790f7559094af50212883831ee25a1f6a044fe999c365bd9` |
 | Proof | `5b6a7a92d040d6024b9b55a356cbce77fd51397990d5f67c4b558d2909c7860cc3dd4ca105c716ba724af6e0634e0158ed66a483b737cc4b75ada0a800e64208` |
 
+### Tracking X posts
+
+`TrackPost` accepts `https://x.com/<handle>/status/<id>` when `<handle>`
+matches an X account target of the watchlist, case-insensitively. Captures are
+deduplicated by post id. Discovery happens off chain and is not trusted: a
+tracked post only matters once k witnesses certify a receipt for it.
+
 ## Message signed by each witness
 
 Witnesses sign `sha256(message)` with their Ed25519 key, where message is the concatenation of:
 
 | Field | Size | Encoding |
 |---|---|---|
-| `"stele/v1"` | 8 bytes | ASCII |
+| `"stele/v2"` | 8 bytes | ASCII |
 | chainID | 2 + n | 2-byte big-endian length, then UTF-8 |
 | realm path | 2 + n | 2-byte big-endian length, then UTF-8 |
 | captureID | 8 | uint64 big-endian |
 | windowStart | 8 | int64 big-endian, Unix seconds |
-| textHash | 32 | sha256 of the normalized text |
-| rawHash | 32 | sha256 of the raw HTML |
-| cid | 2 + n | 2-byte big-endian length, then UTF-8 |
+| status | 1 | `1` = available, `2` = deleted, `3` = account unavailable |
+| normVersion | 2 + n | 2-byte big-endian length, then UTF-8 |
+| textHash | 32 | sha256 of the normalized text, all zeros when status ≠ 1 |
 
 The realm rebuilds this message with `runtime.ChainID()` and its own path,
 then checks it with `crypto/ed25519.Verify(pubkey, digest, signature)`.
+
+## Receipts
+
+**Windows.** `windowStart` is a multiple of the capture window. The realm
+accepts a receipt only if:
+
+- `windowStart` is the window of the current block time or the one before it:
+  `0 <= blockTime - windowStart < 2 × window`;
+- `windowStart` is later than the last certified receipt of the same capture.
+
+So receipts of a capture are strictly ordered, and a witness cannot backdate one.
+
+**When to submit.** Witnesses submit the first receipt of a capture, then a new
+receipt only when the state differs from the last certified one: another
+`status`, another `textHash`, or another `normVersion`.
+
+**Changes.** When a certified receipt follows another one with the same
+`normVersion`, the realm emits `ContentChanged`:
+
+- `deleted` if the status went from available to deleted;
+- `modified` if both are available with a different `textHash`.
+
+A different `normVersion` sets a new baseline without `ContentChanged`, so a
+normalizer upgrade never shows up as a modification. A status of account
+unavailable is recorded but never reported as a deletion.
+
+**Text.** The text is stored on chain only when `text` is the whole normalized
+text, at most the max on-chain text size, and `sha256(text) == textHash`.
+Otherwise `text` must be empty and only the hash is stored. The full text is
+then on IPFS as a single raw block (CIDv1, codec `raw` 0x55, sha2-256). Its CID
+derives from the hash:
+
+```
+textCid = "b" + base32lower(0x01 0x55 0x12 0x20 || textHash)
+```
+
+With Kubo: `ipfs add --cid-version 1 --raw-leaves --chunker size-1048576`, or
+`ipfs block put --cid-codec raw --mhtype sha2-256`. Both give this CID for a text
+of at most 1 MiB. A longer text is not stored on IPFS. Readers check
+what they fetch against `textHash`, so any gateway will do.
 
 ## Events emitted by the realm (`chain.Emit`)
 
 | Event | Attributes |
 |---|---|
 | `CaptureRequested` | `id`, `url`, `windowStart` |
-| `ReceiptCertified` | `id`, `textHash`, `witnesses` |
+| `ReceiptCertified` | `id`, `windowStart`, `status`, `textHash`, `witnesses` |
 | `ContentChanged` | `listID`, `url`, `kind` (`deleted` or `modified`), `receiptID` |
 | `WitnessSlashed` | `pubkey`, `captureID` |
 
-There is no event for periodic checks: a chain emits nothing without a transaction.
-Witnesses read the realm state to find which watchlist pages are due.
+Events are for indexers and the web front end. Witnesses do not depend on them:
+they read `Captures` (see above).
+
+## Witness rules
+
+**X posts** are fetched through `cdn.syndication.twimg.com/tweet-result` (no
+key). A post deleted by its author answers `200` with a `TweetTombstone` whose
+text starts with "This post was deleted by the post author." (with `lang=en`);
+an id that never existed answers `404`. New posts of a watched account are found from
+free public timelines, with retries.
+
+The text of a post is `@<handle>`, a newline, then the post text with every
+`t.co` link replaced by its expanded URL and media links removed. Link targets
+are not compared across sources: X and FxTwitter can disagree on `http` versus
+`https` for the same link.
+
+A **long post** (the syndication answer has `note_tweet`) is truncated in the
+syndication text. Its full text comes from `api.fxtwitter.com/<handle>/status/<id>`
+(`raw_text` and its facets). That answer is accepted only if it is for the same
+post id and author, and if its displayed text (links as displayed, media links
+removed) starts with the displayed syndication text. Otherwise the witness does
+not sign for that window.
+
+| When | Check |
+|---|---|
+| `startWindow` (see check windows) | first receipt |
+| Post time + 1 h, when the edit window closes | final text |
+| Post time + 6 h, + 24 h, + 7 days, + 30 days | still there? |
+
+The post time is the one encoded in the id of the tracked post:
+`(id >> 22) + 1288834974657` milliseconds. The schedule depends only on that id,
+so every witness gets the same windows, whenever it discovered the post and
+whatever edits it saw.
+
+- An edited post still answers with its old text and `isStaleEdit: true`. The
+  witness reads the last id of `edit_control.edit_tweet_ids` and certifies
+  that version.
+- A tombstone saying the author deleted the post is a deletion once FxTwitter
+  also answers `NOT_FOUND` for it. Any other tombstone (protected account,
+  restricted post) is not signed.
+- A `404` is a deletion only if FxTwitter also answers `NOT_FOUND` for the post
+  and another post of the same account still answers on syndication: a post can
+  be hidden from syndication without being deleted. If the other post is gone
+  too, the status is account unavailable. In any other case the witness does
+  not sign.
+- A deletion is signed only after a second check at least 600 s later (see check windows above).
+- Each check uses the first window that starts at or after the scheduled time:
+  `windowStart = ceil(t / 300 000) × 300` for a scheduled time `t` in
+  milliseconds (post time + delay). A time that is already on a window boundary
+  keeps that window. Every witness gets the same `windowStart` from the post id.
+
+**Web pages** are checked every `everyMinutes` of their watchlist, on the
+windows defined above. Every witness sends the same request headers (see
+`witness/page`). A page that declares `"isAccessibleForFree": false` (schema.org) is
+certified as what a non-subscriber could see.
+
+- A `404` or `410` on the page itself is a deletion.
+- A page with an Open Terms Archive declaration follows redirects: terms pages
+  often move or redirect by language, and the declaration selects the content.
+- Any other page that redirects to another page is not signed. Scheme, `www.`,
+  a trailing slash and the fragment don't count as another page. A deleted
+  article may redirect to the home page, and an edited headline often changes
+  the URL, so neither can be told apart from a deletion.
+- Any other answer (blocked, `429`, server error) is not signed.
+
+**Who is watched**: public accounts and organizations only, such as elected
+officials, institutions, media and companies.
 
 ## Normalization (version in `witness/normalize/VERSION`)
 
-1. Open Terms Archive declaration if the URL has one;
-2. otherwise a main-text extractor (pinned version);
-3. otherwise the RSS feed.
+1. the Open Terms Archive declaration of the URL, if it has one;
+2. otherwise a main-text extractor (pinned version). If it fails, the witness
+   does not sign.
+
+Declarations are pinned in `witness/normalize/declarations` (with their source
+commit) and are part of the version: changing them changes `VERSION`. A URL has
+a declaration when it is the `fetch` URL of one of their documents, ignoring a
+trailing slash. When several documents share a URL, "Terms of Service" wins,
+then the type that sorts first. Documents that need client scripts, filters or
+`combine` are not used.
 
 Output: UTF-8 NFC, collapsed whitespace. The hash covers this output.
+The text of an unchanged page must stay identical over time: blocks that change
+on every visit (promotions, "related" boxes) must be dropped. The content of
+`VERSION` is the `normVersion` signed in every receipt.
 
 ## Test vector
 
 Test key: seed = sha256("stele test witness 1").
-chainID = "dev", realm = "gno.land/r/stele/stele", captureID = 42, windowStart = 1796040000,
-text = "Nous ne relèverons pas la TVA en 2027.",
-HTML = "<html><body><p>Nous ne relèverons pas la TVA en 2027.</p></body></html>",
-cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi".
+chainID = "dev", realm = "gno.land/r/stele/stele", captureID = 42, normVersion = "1".
+
+Available: windowStart = 1796040000, status = 1,
+text = "Nous ne relèverons pas la TVA en 2027.".
 
 | Value | Expected |
 |---|---|
 | pubkey | `17aa9dd1f4c17864427106d6e1fb716a405b86b74930d654d6d67c9a7bdf96f8` |
 | textHash | `2ff512b6c32124c41dca75800df3b1b22ed9aef4f8253d87030ea32e545b7524` |
-| rawHash | `f33f3e86b78a890d2ddbf6aa1b0898ce14c36d0b24cdc5a9b9d3c01e47776e87` |
-| digest | `d6f73c605a84e19932561020d9ccc0579c6b113ea7f8e41bb114a58f93e836fd` |
-| signature | `70524786cae86508d514da827196b1a2b70658bbdd61ece2911ec1499f8510956cd5c702b4c458b9a5be3cf4b46cb708bc47364891177a5986c6263efd355d0d` |
+| textCid | `bafkreibp6ujlnqzbetcb3stvqag7hmnsf3m255hyeu6yoayoumxfiw3veq` |
+| message | `7374656c652f763200036465760016676e6f2e6c616e642f722f7374656c652f7374656c65000000000000002a000000006b0d6540010001312ff512b6c32124c41dca75800df3b1b22ed9aef4f8253d87030ea32e545b7524` |
+| digest | `a91a6b6fb17464c602e6be75bb50988040fc0038a0830df8a81f0be5ed13fac2` |
+| signature | `4c944a64958405505fa560f78b03e755a728137e8f60d3820f3eb8960f1144d934ba4809691fde24dc9b0e670637aa0e022aeda15d60b7ba6ab6c0198cd68e0c` |
 
-Both the realm (gno test) and the bot (Go test) must reproduce this digest and accept this signature.
+Deleted: windowStart = 1796126400, status = 2, textHash = all zeros.
+
+| Value | Expected |
+|---|---|
+| digest | `8e6822e236fad2ffc612af7be187f1823a2a08d440ce874adb1894d312ff810a` |
+| signature | `81f9dd8f55a4d3765eecf101cf50d206cd347e4f5534f284b085abeba0553d9a65cb033d4d40bea2d8459a6c77ff8d05eeb3d15bbbe7424ce76a39d379ed600d` |
+
+Both the realm (gno test) and the bot (Go test) must reproduce these digests and
+accept these signatures.
+
+## Next version: anchored logs
+
+Planned after the hackathon. Each witness would keep its observations off chain
+and anchor a Merkle root of its log on chain every few minutes (RFC 9162 tree).
+Only deletions, modifications and requested snapshots would then go on chain,
+with inclusion proofs against roots that were already anchored. It writes far
+less on chain, but it needs a Merkle log in the bot and proof checks in the
+realm.
