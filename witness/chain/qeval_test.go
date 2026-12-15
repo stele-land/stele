@@ -15,7 +15,10 @@ import (
 
 const realm = "gno.land/r/stele/stele"
 
-var hashA = strings.Repeat("ab", 32)
+var (
+	hashA = strings.Repeat("ab", 32)
+	zeros = strings.Repeat("00", 32)
+)
 
 // node answers vm/qeval like a gno.land node, using eval for the result.
 func node(t *testing.T, eval func(expr string) (string, string)) *httptest.Server {
@@ -51,20 +54,20 @@ func node(t *testing.T, eval func(expr string) (string, string)) *httptest.Serve
 func gnoString(s string) string { return "(" + strconv.Quote(s) + " string)" }
 
 func TestParseCaptures(t *testing.T) {
-	got, err := ParseCaptures("1 once 0 0 0 - https://e.com/a\n2 page 60 1796040000 1 " + hashA + " https://e.com/b?x=1\n3 post 0 1796043600 2 - https://x.com/a/status/9\n")
+	got, err := ParseCaptures("1 once 0 1796040000 0 0 - - https://e.com/a\n2 page 60 1796036400 1796040000 1 1 " + hashA + " https://e.com/b?x=1\n3 post 0 1796036400 1796043600 2 1 " + zeros + " https://x.com/a/status/9\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 3 {
 		t.Fatalf("got %d captures", len(got))
 	}
-	if c := got[0]; c.ID != 1 || c.Kind != "once" || c.LastWindow != 0 || c.LastTextHash != nil || c.URL != "https://e.com/a" {
+	if c := got[0]; c.ID != 1 || c.Kind != "once" || c.StartWindow != 1796040000 || c.LastWindow != 0 || c.LastNormVersion != "" || c.LastTextHash != nil || c.URL != "https://e.com/a" {
 		t.Errorf("capture 1 = %+v", c)
 	}
-	if c := got[1]; c.EveryMinutes != 60 || c.LastStatus != 1 || c.LastTextHash == nil || c.LastTextHash[0] != 0xab || c.URL != "https://e.com/b?x=1" {
+	if c := got[1]; c.EveryMinutes != 60 || c.StartWindow != 1796036400 || c.LastStatus != 1 || c.LastNormVersion != "1" || c.LastTextHash == nil || c.LastTextHash[0] != 0xab || c.URL != "https://e.com/b?x=1" {
 		t.Errorf("capture 2 = %+v", c)
 	}
-	if c := got[2]; c.Kind != "post" || c.LastStatus != 2 {
+	if c := got[2]; c.Kind != "post" || c.LastStatus != 2 || c.LastTextHash == nil || *c.LastTextHash != [32]byte{} {
 		t.Errorf("capture 3 = %+v", c)
 	}
 	if got, err := ParseCaptures(""); err != nil || len(got) != 0 {
@@ -74,13 +77,17 @@ func TestParseCaptures(t *testing.T) {
 
 func TestParseCapturesRejects(t *testing.T) {
 	for _, in := range []string{
-		"1 once 0 0 0 - https://e.com/a b",
-		"1 once 0 0 0 -",
-		"x once 0 0 0 - https://e.com",
-		"1 daily 0 0 0 - https://e.com",
-		"1 page 60 0 0 abcd https://e.com",
-		"1 once 0 0 300 - https://e.com",
-		"2 once 0 0 0 - https://e.com\n1 once 0 0 0 - https://e.com",
+		"1 once 0 1 0 0 - - https://e.com/a b",
+		"1 once 0 1 0 0 - -",
+		"x once 0 1 0 0 - - https://e.com",
+		"1 daily 0 1 0 0 - - https://e.com",
+		"1 page 60 1 5 1 1 abcd https://e.com",
+		"1 once 0 1 5 300 1 " + hashA + " https://e.com",
+		"1 once 0 1 5 1 - " + hashA + " https://e.com",
+		"1 once 0 1 5 1 1 - https://e.com",
+		"1 once 0 1 0 1 - - https://e.com",
+		"1 once 0 1 0 0 1 - https://e.com",
+		"2 once 0 1 0 0 - - https://e.com\n1 once 0 1 0 0 - - https://e.com",
 	} {
 		if _, err := ParseCaptures(in); err == nil {
 			t.Errorf("ParseCaptures(%q) accepted", in)
@@ -91,7 +98,7 @@ func TestParseCapturesRejects(t *testing.T) {
 func TestCapturesReadsAllPages(t *testing.T) {
 	var lines []string
 	for id := 1; id <= PageSize+5; id++ {
-		lines = append(lines, fmt.Sprintf("%d once 0 0 0 - https://e.com/%d", id, id))
+		lines = append(lines, fmt.Sprintf("%d once 0 1796040000 0 0 - - https://e.com/%d", id, id))
 	}
 	var calls []string
 	srv := node(t, func(expr string) (string, string) {
@@ -120,7 +127,7 @@ func TestCapturesStopsOnRepeatedIDs(t *testing.T) {
 	srv := node(t, func(string) (string, string) {
 		var lines []string
 		for id := 1; id <= PageSize; id++ {
-			lines = append(lines, fmt.Sprintf("%d once 0 0 0 - https://e.com", id))
+			lines = append(lines, fmt.Sprintf("%d once 0 1796040000 0 0 - - https://e.com", id))
 		}
 		return gnoString(strings.Join(lines, "\n")), ""
 	})

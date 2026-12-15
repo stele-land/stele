@@ -98,13 +98,15 @@ func firstLine(s string) string {
 }
 
 type Capture struct {
-	ID           uint64
-	Kind         string
-	EveryMinutes int
-	LastWindow   int64
-	LastStatus   uint8
-	LastTextHash *[32]byte
-	URL          string
+	ID              uint64
+	Kind            string
+	EveryMinutes    int
+	StartWindow     int64
+	LastWindow      int64
+	LastStatus      uint8
+	LastNormVersion string
+	LastTextHash    *[32]byte
+	URL             string
 }
 
 var kinds = map[string]bool{"once": true, "page": true, "post": true}
@@ -117,8 +119,8 @@ func ParseCaptures(text string) ([]Capture, error) {
 			continue
 		}
 		f := strings.Split(line, " ")
-		if len(f) != 7 {
-			return nil, fmt.Errorf("line %d: %d fields, want 7", n+1, len(f))
+		if len(f) != 9 {
+			return nil, fmt.Errorf("line %d: %d fields, want 9", n+1, len(f))
 		}
 		var c Capture
 		var err error
@@ -131,22 +133,32 @@ func ParseCaptures(text string) ([]Capture, error) {
 		if c.EveryMinutes, err = strconv.Atoi(f[2]); err != nil {
 			return nil, fmt.Errorf("line %d: everyMinutes: %w", n+1, err)
 		}
-		if c.LastWindow, err = strconv.ParseInt(f[3], 10, 64); err != nil {
+		if c.StartWindow, err = strconv.ParseInt(f[3], 10, 64); err != nil {
+			return nil, fmt.Errorf("line %d: startWindow: %w", n+1, err)
+		}
+		if c.LastWindow, err = strconv.ParseInt(f[4], 10, 64); err != nil {
 			return nil, fmt.Errorf("line %d: lastWindow: %w", n+1, err)
 		}
-		st, err := strconv.ParseUint(f[4], 10, 8)
+		st, err := strconv.ParseUint(f[5], 10, 8)
 		if err != nil {
 			return nil, fmt.Errorf("line %d: lastStatus: %w", n+1, err)
 		}
 		c.LastStatus = uint8(st)
-		if f[5] != "-" {
-			b, err := hex.DecodeString(f[5])
+		if f[6] != "-" {
+			c.LastNormVersion = f[6]
+		}
+		if f[7] != "-" {
+			b, err := hex.DecodeString(f[7])
 			if err != nil || len(b) != 32 {
-				return nil, fmt.Errorf("line %d: lastTextHash %q", n+1, f[5])
+				return nil, fmt.Errorf("line %d: lastTextHash %q", n+1, f[7])
 			}
 			c.LastTextHash = (*[32]byte)(b)
 		}
-		if c.URL = f[6]; c.URL == "" {
+		none := c.LastWindow == 0
+		if none != (c.LastNormVersion == "") || none != (c.LastTextHash == nil) || none != (c.LastStatus == 0) {
+			return nil, fmt.Errorf("line %d: last receipt fields are inconsistent", n+1)
+		}
+		if c.URL = f[8]; c.URL == "" {
 			return nil, fmt.Errorf("line %d: empty url", n+1)
 		}
 		if len(out) > 0 && c.ID <= out[len(out)-1].ID {
