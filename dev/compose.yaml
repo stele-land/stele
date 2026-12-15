@@ -1,0 +1,31 @@
+name: stele
+
+services:
+  chain:
+    image: stele-gnodev:${GNO_REF:?run make up from the repository root}
+    build:
+      context: https://github.com/gnolang/gno.git#${GNO_REF}
+      target: gnodev
+    command:
+      - local
+      - -C=/stele/realm
+      - -node-rpc-listener=0.0.0.0:26657
+      - -web-listener=0.0.0.0:8888
+      - -empty-blocks
+    volumes:
+      - ../realm:/stele/realm:ro
+    ports:
+      - 127.0.0.1:26657:26657
+      - 127.0.0.1:8888:8888
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:26657/status"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+
+  ipfs:
+    image: ipfs/kubo:v0.43.2
+    command: ["daemon", "--migrate=true", "--offline"]
+    ports:
+      - 127.0.0.1:5001:5001
+      - 127.0.0.1:8080:8080

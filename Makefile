@@ -1,0 +1,15 @@
+GNO_REF := $(shell sed -n 's/^  GNO_REF: //p' .github/workflows/ci.yml)
+export GNO_REF
+
+COMPOSE := docker compose -f dev/compose.yaml
+
+.PHONY: up down logs
+
+up:
+	$(COMPOSE) up -d --wait
+
+down:
+	$(COMPOSE) down -v
+
+logs:
+	$(COMPOSE) logs -f
