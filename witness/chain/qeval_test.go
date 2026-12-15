@@ -70,6 +70,10 @@ func TestParseCaptures(t *testing.T) {
 	if c := got[2]; c.Kind != "post" || c.LastStatus != 2 || c.LastTextHash == nil || *c.LastTextHash != [32]byte{} {
 		t.Errorf("capture 3 = %+v", c)
 	}
+	dash, err := ParseCaptures("4 once 0 1796040000 1796040000 1 - " + hashA + " https://e.com/c")
+	if err != nil || len(dash) != 1 || dash[0].LastNormVersion != "-" || dash[0].LastTextHash == nil {
+		t.Errorf("certified receipt with normVersion \"-\": %+v, %v", dash, err)
+	}
 	if got, err := ParseCaptures(""); err != nil || len(got) != 0 {
 		t.Errorf("empty = %v, %v", got, err)
 	}
@@ -83,8 +87,9 @@ func TestParseCapturesRejects(t *testing.T) {
 		"1 daily 0 1 0 0 - - https://e.com",
 		"1 page 60 1 5 1 1 abcd https://e.com",
 		"1 once 0 1 5 300 1 " + hashA + " https://e.com",
-		"1 once 0 1 5 1 - " + hashA + " https://e.com",
 		"1 once 0 1 5 1 1 - https://e.com",
+		"1 once 0 1 5 0 1 " + hashA + " https://e.com",
+		"1 once 0 1 0 0 - " + hashA + " https://e.com",
 		"1 once 0 1 0 1 - - https://e.com",
 		"1 once 0 1 0 0 1 - https://e.com",
 		"2 once 0 1 0 0 - - https://e.com\n1 once 0 1 0 0 - - https://e.com",

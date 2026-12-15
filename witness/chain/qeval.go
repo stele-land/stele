@@ -144,19 +144,23 @@ func ParseCaptures(text string) ([]Capture, error) {
 			return nil, fmt.Errorf("line %d: lastStatus: %w", n+1, err)
 		}
 		c.LastStatus = uint8(st)
-		if f[6] != "-" {
+		// lastWindow says whether there is a receipt. Without one, the
+		// other fields are placeholders; with one, they are read as they
+		// are, so a certified normVersion is never mistaken for "-".
+		if c.LastWindow == 0 {
+			if c.LastStatus != 0 || f[6] != "-" || f[7] != "-" {
+				return nil, fmt.Errorf("line %d: last receipt fields set without a receipt", n+1)
+			}
+		} else {
+			if c.LastStatus == 0 {
+				return nil, fmt.Errorf("line %d: lastStatus 0 for a certified receipt", n+1)
+			}
 			c.LastNormVersion = f[6]
-		}
-		if f[7] != "-" {
 			b, err := hex.DecodeString(f[7])
 			if err != nil || len(b) != 32 {
 				return nil, fmt.Errorf("line %d: lastTextHash %q", n+1, f[7])
 			}
 			c.LastTextHash = (*[32]byte)(b)
-		}
-		none := c.LastWindow == 0
-		if none != (c.LastNormVersion == "") || none != (c.LastTextHash == nil) || none != (c.LastStatus == 0) {
-			return nil, fmt.Errorf("line %d: last receipt fields are inconsistent", n+1)
 		}
 		if c.URL = f[8]; c.URL == "" {
 			return nil, fmt.Errorf("line %d: empty url", n+1)
