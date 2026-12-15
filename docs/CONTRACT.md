@@ -279,17 +279,34 @@ whatever edits it saw.
   sign the same `windowStart`.
 
 **Web pages** are checked every `everyMinutes` of their watchlist, on the
-windows defined above. A page that declares `"isAccessibleForFree": false` (schema.org) is
+windows defined above. Every witness sends the same request headers (see
+`witness/page`). A page that declares `"isAccessibleForFree": false` (schema.org) is
 certified as what a non-subscriber could see.
+
+- A `404` or `410` on the page itself is a deletion.
+- A page with an Open Terms Archive declaration follows redirects: terms pages
+  often move or redirect by language, and the declaration selects the content.
+- Any other page that redirects to another page is not signed. Scheme, `www.`,
+  a trailing slash and the fragment don't count as another page. A deleted
+  article may redirect to the home page, and an edited headline often changes
+  the URL, so neither can be told apart from a deletion.
+- Any other answer (blocked, `429`, server error) is not signed.
 
 **Who is watched**: public accounts and organizations only, such as elected
 officials, institutions, media and companies.
 
 ## Normalization (version in `witness/normalize/VERSION`)
 
-1. Open Terms Archive declaration if the URL has one;
-2. otherwise a main-text extractor (pinned version);
-3. otherwise the RSS feed.
+1. the Open Terms Archive declaration of the URL, if it has one;
+2. otherwise a main-text extractor (pinned version). If it fails, the witness
+   does not sign.
+
+Declarations are pinned in `witness/normalize/declarations` (with their source
+commit) and are part of the version: changing them changes `VERSION`. A URL has
+a declaration when it is the `fetch` URL of one of their documents, ignoring a
+trailing slash. When several documents share a URL, "Terms of Service" wins,
+then the type that sorts first. Documents that need client scripts, filters or
+`combine` are not used.
 
 Output: UTF-8 NFC, collapsed whitespace. The hash covers this output.
 The text of an unchanged page must stay identical over time: blocks that change
