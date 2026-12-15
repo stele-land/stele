@@ -11,6 +11,7 @@ import (
 
 type run struct {
 	label, conn string
+	version     string              // normalize_version of its rows
 	rows        map[string][]string // id -> result row
 }
 
@@ -26,6 +27,7 @@ type stat struct {
 	altRuns        int
 	paywalled      bool
 	errs           []string
+	mismatch       bool // a run fetched another URL under this id
 	variants       []variant
 }
 
@@ -36,6 +38,9 @@ type variant struct {
 }
 
 const (
+	colURL  = 3
+	colNorm = 12
+	lockURL = 4
 	colText = 7
 	colRaw  = 6
 	colAlt  = 9
@@ -63,26 +68,56 @@ func loadRuns() ([]run, error) {
 		r := run{label: label, conn: conn, rows: map[string][]string{}}
 		for _, row := range rows {
 			r.rows[row[0]] = row
+			v := ""
+			if len(row) > colNorm {
+				v = row[colNorm]
+			}
+			if len(r.rows) == 1 {
+				r.version = v
+			} else if v != r.version {
+				return nil, fmt.Errorf("%s: mixes normalization versions %q and %q", p, r.version, v)
+			}
 		}
 		runs = append(runs, r)
-	}
-	if len(runs) < 2 {
-		return nil, fmt.Errorf("need at least 2 runs in %s/, found %d", outDir, len(runs))
 	}
 	return runs, nil
 }
 
+// sameVersion keeps the runs made with normalization version v: texts from
+// different versions are not comparable. It also returns the runs set aside.
+func sameVersion(runs []run, v string) (kept, aside []run) {
+	for _, r := range runs {
+		if r.version == v {
+			kept = append(kept, r)
+		} else {
+			aside = append(aside, r)
+		}
+	}
+	return kept, aside
+}
+
 func cmdReport() error {
-	runs, err := loadRuns()
+	all, err := loadRuns()
 	if err != nil {
 		return err
+	}
+	runs, aside := sameVersion(all, Version)
+	if len(runs) < 2 {
+		return fmt.Errorf("need at least 2 runs with normalization version %s in %s/, found %d", Version, outDir, len(runs))
 	}
 	lock, err := readCSV(lockFile)
 	if err != nil {
 		return err
 	}
 	quorumMin := int(math.Ceil(0.6 * float64(len(runs)))) // 3 of 5 -> 60%
+	stats := computeStats(lock, runs, quorumMin)
+	return writeReport(stats, runs, aside, quorumMin)
+}
 
+// computeStats compares the runs page by page. A row whose URL is not the
+// locked URL of its id is another page (pick may reuse an id): it is marked
+// "x" and left out before the quorum is computed.
+func computeStats(lock [][]string, runs []run, quorumMin int) []stat {
 	var stats []stat
 	for _, src := range lock {
 		s := stat{id: src[0], kind: src[1], name: src[2], runs: len(runs)}
@@ -93,6 +128,12 @@ func cmdReport() error {
 		var pat strings.Builder
 		for _, r := range runs {
 			row, ok := r.rows[s.id]
+			if ok && row[colURL] != src[lockURL] {
+				pat.WriteByte('x')
+				s.mismatch = true
+				s.errs = append(s.errs, fmt.Sprintf("%s: fetched %s, not the locked %s", r.label, row[colURL], src[lockURL]))
+				continue
+			}
 			if !ok || row[colText] == "" {
 				pat.WriteByte('-')
 				if ok && row[colErr] != "" {
@@ -132,7 +173,10 @@ func cmdReport() error {
 		s.altSame = s.altRuns == s.runs && len(alts) == 1
 		stats = append(stats, s)
 	}
+	return stats
+}
 
+func writeReport(stats []stat, runs, aside []run, quorumMin int) error {
 	var b strings.Builder
 	labels := make([]string, len(runs))
 	for i, r := range runs {
@@ -140,6 +184,13 @@ func cmdReport() error {
 	}
 	fmt.Fprintf(&b, "# T09 · Normalization spike report\n\n")
 	fmt.Fprintf(&b, "Normalization version: `%s`. Runs (in pattern order): %s.\n\n", Version, "`"+strings.Join(labels, "`, `")+"`")
+	if len(aside) > 0 {
+		var notes []string
+		for _, r := range aside {
+			notes = append(notes, fmt.Sprintf("`%s` (version `%s`)", r.label, r.version))
+		}
+		fmt.Fprintf(&b, "Set aside, made with another normalization version: %s.\n\n", strings.Join(notes, ", "))
+	}
 	fmt.Fprintf(&b, "- **Same text**: every run succeeded and gave the same text hash (the G1 metric).\n")
 	fmt.Fprintf(&b, "- **Quorum**: at least %d of %d runs share one text hash (like 3 of 5 witnesses).\n", quorumMin, len(runs))
 	fmt.Fprintf(&b, "- **Same raw**: the raw response bytes were identical in every run. Contract v1 signs rawHash and cid, so its quorum needs this too.\n")
@@ -181,7 +232,7 @@ func cmdReport() error {
 	}
 	fmt.Fprintf(&b, "**Gate G1 (raw reading, to confirm in T10):** %s\n\n", verdict)
 
-	fmt.Fprintf(&b, "## Per page\n\nPattern: one letter per run, same letter = same text hash, `-` = failed.\n\n")
+	fmt.Fprintf(&b, "## Per page\n\nPattern: one letter per run, same letter = same text hash, `-` = failed, `x` = the run fetched another URL under this id.\n\n")
 	fmt.Fprintf(&b, "| Page | Kind | Pattern | Same text | Quorum | Same raw | Same alt |\n|---|---|---|---|---|---|---|\n")
 	for _, s := range stats {
 		alt := yes(s.altSame)

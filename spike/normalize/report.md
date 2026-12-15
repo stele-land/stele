@@ -20,7 +20,7 @@ Normalization version: `spike-0`. Runs (in pattern order): `5g-1`, `5g-2`, `5g-3
 
 ## Per page
 
-Pattern: one letter per run, same letter = same text hash, `-` = failed.
+Pattern: one letter per run, same letter = same text hash, `-` = failed, `x` = the run fetched another URL under this id.
 
 | Page | Kind | Pattern | Same text | Quorum | Same raw | Same alt |
 |---|---|---|---|---|---|---|
