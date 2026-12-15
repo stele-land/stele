@@ -33,7 +33,7 @@ This document is the single source of truth between the realm and the witness bo
 // -send ugnot = escrow. Returns the capture id.
 Capture(cur realm, url string) uint64
 
-// Creates a watchlist. everyMinutes >= 60.
+// Creates a watchlist. everyMinutes >= 60 and a multiple of 5.
 CreateWatchlist(cur realm, name string, targets string, everyMinutes int) uint64
 // targets: one per line, a page URL or an X account (https://x.com/<handle>)
 // (string slices cannot be passed as call arguments)
@@ -88,28 +88,40 @@ Captures(afterID uint64, limit int) string
 `Captures` returns one line per capture, fields separated by a single space:
 
 ```
-<id> <kind> <everyMinutes> <lastWindow> <lastStatus> <lastTextHash> <url>
+<id> <kind> <everyMinutes> <startWindow> <lastWindow> <lastStatus> <lastNormVersion> <lastTextHash> <url>
 ```
 
 | Field | Value |
 |---|---|
 | `kind` | `once` (from `Capture`), `page` (watchlist page), `post` (from `TrackPost`) |
 | `everyMinutes` | check interval of the watchlist for `page`, `0` otherwise |
+| `startWindow` | first window starting at or after the capture was created (the `windowStart` of `CaptureRequested`) |
 | `lastWindow`, `lastStatus` | last certified receipt, `0` before the first one |
+| `lastNormVersion` | `normVersion` of the last certified receipt, `-` before the first one |
 | `lastTextHash` | hex of the last certified `textHash`, `-` before the first one |
 
 `url` is last because it is the only free-form field. The realm rejects URLs
-that contain whitespace, so a line always splits into exactly seven fields.
+that contain whitespace, and a `normVersion` that is empty or contains
+whitespace, so a line always splits into exactly nine fields.
 A witness reads every page with `afterID` set to the last id of the previous
-page, until a page has fewer than `limit` lines. It then knows what is due:
+page, until a page has fewer than `limit` lines.
 
-- `once`: only while `lastWindow` is `0`;
-- `page`: every `everyMinutes`, on window boundaries;
-- `post`: on the X schedule below.
+**Check windows.** Every witness must pick the same `windowStart`, whenever it
+read the capture, so check windows depend only on the capture:
 
-It compares what it fetches with the last certified state and submits only on a
-change. This is one query per page whatever the time the witness was offline,
-and it does not depend on how a node formats block results.
+- first receipt, for every kind: `startWindow`. If it passes without a certified
+  receipt, `startWindow` + 1 h, + 2 h, and so on, until one is certified;
+- `once`: nothing after the first receipt;
+- `page`: every window that is a multiple of `everyMinutes` × 60 seconds;
+- `post`: the X schedule below.
+
+A witness checks during the window, or the next one at the latest, since the
+realm accepts a receipt until the end of the next window. It compares what it fetches
+with the last certified receipt and submits only on a change: another status,
+`textHash` or `normVersion`. A deletion seen in window `w` is checked again in
+window `w` + 600 s, and signed with that window only if it is seen again.
+This is one query per page whatever the time the witness was offline, and it
+does not depend on how a node formats block results.
 
 Byte arguments are passed as **base64** (`[32]byte` = 44 characters,
 `[64]byte` = 88 characters, including padding).
@@ -175,7 +187,8 @@ then checks it with `crypto/ed25519.Verify(pubkey, digest, signature)`.
 **Windows.** `windowStart` is a multiple of the capture window. The realm
 accepts a receipt only if:
 
-- `windowStart` is not in the future and at most one window before the current block time;
+- `windowStart` is the window of the current block time or the one before it:
+  `0 <= blockTime - windowStart < 2 × window`;
 - `windowStart` is later than the last certified receipt of the same capture.
 
 So receipts of a capture are strictly ordered, and a witness cannot backdate one.
@@ -241,7 +254,7 @@ not sign for that window.
 
 | When | Check |
 |---|---|
-| At discovery | first receipt |
+| `startWindow` (see check windows) | first receipt |
 | Post time + 1 h, when the edit window closes | final text |
 | Post time + 6 h, + 24 h, + 7 days, + 30 days | still there? |
 
@@ -261,12 +274,12 @@ whatever edits it saw.
   be hidden from syndication without being deleted. If the other post is gone
   too, the status is account unavailable. In any other case the witness does
   not sign.
-- A witness signs a deletion only after two failed checks at least 10 minutes apart.
+- A deletion is signed only after a second check 600 s later (see check windows above).
 - Each check uses the window that starts at the scheduled time, so witnesses
   sign the same `windowStart`.
 
-**Web pages** are checked every `everyMinutes` of their watchlist, on window
-boundaries. A page that declares `"isAccessibleForFree": false` (schema.org) is
+**Web pages** are checked every `everyMinutes` of their watchlist, on the
+windows defined above. A page that declares `"isAccessibleForFree": false` (schema.org) is
 certified as what a non-subscriber could see.
 
 **Who is watched**: public accounts and organizations only, such as elected
