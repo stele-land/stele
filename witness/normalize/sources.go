@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	readability "codeberg.org/readeck/go-readability/v2"
-	"github.com/mmcdole/gofeed"
 	"golang.org/x/net/html"
 )
 
@@ -42,40 +41,6 @@ func isPaywalled(body []byte) bool {
 		}
 	}
 	return false
-}
-
-// RSSItem returns the text of the feed item that links to link.
-func RSSItem(feed []byte, link string) (string, error) {
-	f, err := gofeed.NewParser().Parse(bytes.NewReader(feed))
-	if err != nil {
-		return "", err
-	}
-	for _, it := range f.Items {
-		if !sameLink(it.Link, link) {
-			continue
-		}
-		body := it.Content
-		if body == "" {
-			body = it.Description
-		}
-		root, err := html.Parse(strings.NewReader(body))
-		if err != nil {
-			return "", err
-		}
-		return Text(it.Title + "\n" + plainText(root)), nil
-	}
-	return "", errors.New("item not in feed")
-}
-
-func sameLink(a, b string) bool {
-	strip := func(s string) string {
-		s = strings.TrimSpace(s)
-		if i := strings.IndexAny(s, "?#"); i >= 0 {
-			s = s[:i]
-		}
-		return strings.TrimSuffix(s, "/")
-	}
-	return strip(a) == strip(b)
 }
 
 // ErrNotPublicPost means the syndication answer is not a public post, such as

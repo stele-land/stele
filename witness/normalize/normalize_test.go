@@ -151,24 +151,6 @@ func TestIsPaywalled(t *testing.T) {
 	}
 }
 
-func TestRSSItem(t *testing.T) {
-	feed := `<?xml version="1.0"?><rss version="2.0"><channel><title>F</title>
-<item><title>Other</title><link>https://e.com/other</link><description>No.</description></item>
-<item><title>Rates stay put</title><link>https://e.com/rates/?utm=rss</link>
-<description><![CDATA[<p>The bank kept rates.</p><p>Second &amp; last.</p>]]></description></item>
-</channel></rss>`
-	got, err := RSSItem([]byte(feed), "https://e.com/rates")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != "Rates stay put The bank kept rates. Second & last." {
-		t.Fatalf("got %q", got)
-	}
-	if _, err := RSSItem([]byte(feed), "https://e.com/missing"); err == nil {
-		t.Error("missing item accepted")
-	}
-}
-
 const shortPost = `{"__typename":"Tweet","id_str":"11","text":"Rates &amp; growth: https://t.co/aaaaaaaaaa unchanged https://t.co/mmmmmmmmmm",
 "user":{"screen_name":"centralbank"},
 "entities":{"urls":[{"url":"https://t.co/aaaaaaaaaa","expanded_url":"https://bank.example/rates","display_url":"bank.example/rates"}]},
