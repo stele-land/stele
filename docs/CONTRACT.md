@@ -222,7 +222,9 @@ they read `Captures` (see above).
 ## Witness rules
 
 **X posts** are fetched through `cdn.syndication.twimg.com/tweet-result` (no
-key; a missing post answers `404`). New posts of a watched account are found from
+key). A post deleted by its author answers `200` with a `TweetTombstone` whose
+text starts with "This post was deleted by the post author." (with `lang=en`);
+an id that never existed answers `404`. New posts of a watched account are found from
 free public timelines, with retries.
 
 The text of a post is `@<handle>`, a newline, then the post text with every
@@ -251,6 +253,9 @@ whatever edits it saw.
 - An edited post still answers with its old text and `isStaleEdit: true`. The
   witness reads the last id of `edit_control.edit_tweet_ids` and certifies
   that version.
+- A tombstone saying the author deleted the post is a deletion once FxTwitter
+  also answers `NOT_FOUND` for it. Any other tombstone (protected account,
+  restricted post) is not signed.
 - A `404` is a deletion only if FxTwitter also answers `NOT_FOUND` for the post
   and another post of the same account still answers on syndication: a post can
   be hidden from syndication without being deleted. If the other post is gone
