@@ -110,8 +110,10 @@ ReceiptText(captureID uint64, windowStart int64) string
 | `lastTextHash` | hex of the last certified `textHash`, `-` before the first one |
 
 `url` is last because it is the only free-form field. The realm rejects URLs
-that contain whitespace, and a `normVersion` that is empty or contains
-whitespace, so a line always splits into exactly nine fields.
+that contain whitespace, and a `normVersion` that is empty, is `-` or contains
+whitespace, so a line always splits into exactly nine fields and `-` only ever
+means "no receipt yet". Readers still decide with `lastWindow`: `0` means no
+receipt, and then `lastNormVersion` and `lastTextHash` must be `-`.
 A witness reads every page with `afterID` set to the last id of the previous
 page, until a page has fewer than `limit` lines.
 
@@ -129,6 +131,12 @@ realm accepts a receipt until the end of the next window. It compares what it fe
 with the last certified receipt and submits only on a change: another status,
 `textHash` or `normVersion`. A deletion seen in window `w` is checked again in
 window `w` + 600 s, and signed with that window only if it is seen again.
+The two observations must be at least 600 s apart in real time: a witness that
+first saw the deletion at `t` makes the second observation at or after
+`max(w + 600, t + 600)`. Since `t < w + 600` (the realm accepts `w` until then),
+that time always falls before `w` + 1200 s, while the confirming window is still
+accepted. Every witness signs the same `windowStart`, `w` + 600 s, whatever time
+it made its first observation.
 This is one query per page whatever the time the witness was offline, and it
 does not depend on how a node formats block results.
 
@@ -303,9 +311,11 @@ whatever edits it saw.
   be hidden from syndication without being deleted. If the other post is gone
   too, the status is account unavailable. In any other case the witness does
   not sign.
-- A deletion is signed only after a second check 600 s later (see check windows above).
-- Each check uses the window that starts at the scheduled time, so witnesses
-  sign the same `windowStart`.
+- A deletion is signed only after a second check at least 600 s later (see check windows above).
+- Each check uses the first window that starts at or after the scheduled time:
+  `windowStart = ceil(t / 300 000) × 300` for a scheduled time `t` in
+  milliseconds (post time + delay). A time that is already on a window boundary
+  keeps that window. Every witness gets the same `windowStart` from the post id.
 
 **Web pages** are checked every `everyMinutes` of their watchlist, on the
 windows defined above. Every witness sends the same request headers (see
