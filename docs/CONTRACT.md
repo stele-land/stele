@@ -240,11 +240,22 @@ not sign for that window.
 | When | Check |
 |---|---|
 | At discovery | first receipt |
-| When the edit window closes (`edit_control.editable_until_msecs`) | final text |
-| +6 h, +24 h, +7 days, +30 days | still there? |
+| Post time + 1 h, when the edit window closes | final text |
+| Post time + 6 h, + 24 h, + 7 days, + 30 days | still there? |
 
-- After a `404`, the witness fetches another recent post of the same account.
-  If that one answers, the status is deleted; if not, account unavailable.
+The post time is the one encoded in the id of the tracked post:
+`(id >> 22) + 1288834974657` milliseconds. The schedule depends only on that id,
+so every witness gets the same windows, whenever it discovered the post and
+whatever edits it saw.
+
+- An edited post still answers with its old text and `isStaleEdit: true`. The
+  witness reads the last id of `edit_control.edit_tweet_ids` and certifies
+  that version.
+- A `404` is a deletion only if FxTwitter also answers `NOT_FOUND` for the post
+  and another post of the same account still answers on syndication: a post can
+  be hidden from syndication without being deleted. If the other post is gone
+  too, the status is account unavailable. In any other case the witness does
+  not sign.
 - A witness signs a deletion only after two failed checks at least 10 minutes apart.
 - Each check uses the window that starts at the scheduled time, so witnesses
   sign the same `windowStart`.
