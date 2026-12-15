@@ -52,7 +52,7 @@ func TestFirstReceipt(t *testing.T) {
 		}
 	}
 	k, _, _ := p.Due(c, 6100)
-	if d := p.Observed(k, Available, "1", hashA); d != Submit {
+	if d := p.Observed(k, k.Window, Available, "1", hashA); d != Submit {
 		t.Fatalf("first observation: %v, want Submit", d)
 	}
 	if got := due(t, p, c, 6200); got != 0 {
@@ -113,7 +113,7 @@ func TestSubmitOnlyOnChange(t *testing.T) {
 		{"account unavailable", 3, "1", zero, Submit},
 	}
 	for _, tc := range cases {
-		if got := planner().Observed(k, tc.status, tc.norm, tc.hash); got != tc.want {
+		if got := planner().Observed(k, k.Window, tc.status, tc.norm, tc.hash); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
@@ -124,7 +124,7 @@ func TestDeletionIsRechecked(t *testing.T) {
 	c := certified(chain.Capture{ID: 5, Kind: "post", URL: "u"}, 6000, Available, hashA)
 
 	k, _, _ := p.Due(c, 9000)
-	if d := p.Observed(k, Deleted, "1", zero); d != Recheck {
+	if d := p.Observed(k, k.Window, Deleted, "1", zero); d != Recheck {
 		t.Fatalf("first deletion: %v, want Recheck", d)
 	}
 	if got := due(t, p, c, 9300); got != 0 {
@@ -134,15 +134,15 @@ func TestDeletionIsRechecked(t *testing.T) {
 	if !ok || k.Window != 9600 {
 		t.Fatalf("recheck: %+v %v, want window 9600", k, ok)
 	}
-	if d := p.Observed(k, Deleted, "1", zero); d != Submit {
+	if d := p.Observed(k, k.Window, Deleted, "1", zero); d != Submit {
 		t.Fatalf("confirmed deletion: %v, want Submit", d)
 	}
 
 	p = planner(9000, 30000)
 	k, _, _ = p.Due(c, 9000)
-	p.Observed(k, Deleted, "1", zero)
+	p.Observed(k, k.Window, Deleted, "1", zero)
 	k, _, _ = p.Due(c, 9600)
-	if d := p.Observed(k, Available, "1", hashA); d != Skip {
+	if d := p.Observed(k, k.Window, Available, "1", hashA); d != Skip {
 		t.Errorf("post back at recheck: %v, want Skip", d)
 	}
 	if got := due(t, p, c, 9700); got != 0 {
@@ -151,7 +151,7 @@ func TestDeletionIsRechecked(t *testing.T) {
 
 	p = planner(9000, 30000)
 	k, _, _ = p.Due(c, 9000)
-	p.Observed(k, Deleted, "1", zero)
+	p.Observed(k, k.Window, Deleted, "1", zero)
 	if got := due(t, p, c, 9600+2*W); got != 0 {
 		t.Errorf("missed recheck: window %d, want none", got)
 	}
@@ -162,8 +162,66 @@ func TestDeletionIsRechecked(t *testing.T) {
 	already := certified(c, 9600, Deleted, zero)
 	p = planner(9000, 30000)
 	k, _, _ = p.Due(already, 30000)
-	if d := p.Observed(k, Deleted, "1", zero); d != Skip {
+	if d := p.Observed(k, k.Window, Deleted, "1", zero); d != Skip {
 		t.Errorf("already certified deletion: %v, want Skip", d)
+	}
+}
+
+func TestFailedConfirmationIsRetried(t *testing.T) {
+	p := planner(9000, 30000)
+	c := certified(chain.Capture{ID: 7, Kind: "post", URL: "u"}, 6000, Available, hashA)
+	k, _, _ := p.Due(c, 9000)
+	p.Observed(k, 9000, Deleted, "1", zero)
+	k, _, _ = p.Due(c, 9600)
+	if d := p.Observed(k, 9600, Deleted, "1", zero); d != Submit {
+		t.Fatalf("confirmed deletion: %v, want Submit", d)
+	}
+	p.Forget(k)
+	k, ok, _ := p.Due(c, 9601)
+	if !ok || k.Window != 9600 {
+		t.Fatalf("retry after a failed submission: %+v %v, want window 9600", k, ok)
+	}
+	if d := p.Observed(k, 9601, Deleted, "1", zero); d != Submit {
+		t.Fatalf("retried confirmation: %v, want Submit", d)
+	}
+	if got := due(t, p, c, 9700); got != 0 {
+		t.Errorf("submitted confirmation checked again: window %d", got)
+	}
+	if got := due(t, p, certified(c, 9600, Deleted, zero), 9700); got != 0 {
+		t.Errorf("certified deletion checked again: window %d", got)
+	}
+}
+
+func TestConfirmationWaits600Seconds(t *testing.T) {
+	p := planner(9000, 30000)
+	c := certified(chain.Capture{ID: 8, Kind: "post", URL: "u"}, 6000, Available, hashA)
+	k, ok, _ := p.Due(c, 9599)
+	if !ok || k.Window != 9000 {
+		t.Fatalf("late first check: %+v %v, want window 9000", k, ok)
+	}
+	p.Observed(k, 9599, Deleted, "1", zero)
+	for _, now := range []int64{9600, 10198} {
+		if got := due(t, p, c, now); got != 0 {
+			t.Errorf("now %d: window %d, want none before 600 s", now, got)
+		}
+	}
+	early := Check{Capture: c, Window: 9600}
+	if d := p.Observed(early, 10000, Deleted, "1", zero); d != Recheck {
+		t.Errorf("confirmation observed after 401 s: %v, want Recheck", d)
+	}
+	k, ok, _ = p.Due(c, 10199)
+	if !ok || k.Window != 9600 {
+		t.Fatalf("now 10199: %+v %v, want window 9600", k, ok)
+	}
+	if d := p.Observed(k, 10199, Deleted, "1", zero); d != Submit {
+		t.Errorf("confirmation after 600 s: %v, want Submit", d)
+	}
+
+	p = planner(9000, 30000)
+	k, _, _ = p.Due(c, 9599)
+	p.Observed(k, 9599, Deleted, "1", zero)
+	if got := due(t, p, c, 10200); got != 0 {
+		t.Errorf("confirming window closed: window %d", got)
 	}
 }
 

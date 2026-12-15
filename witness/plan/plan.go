@@ -30,7 +30,13 @@ type Planner struct {
 	PostSchedule func(url string) ([]int64, error)
 
 	checked  map[uint64]int64
-	deletion map[uint64]int64
+	deletion map[uint64]pending
+}
+
+// pending is a deletion seen once and waiting for its confirmation.
+type pending struct {
+	window int64 // window of the first observation
+	seenAt int64 // time of the first observation
 }
 
 type Check struct {
@@ -40,12 +46,14 @@ type Check struct {
 
 // Due returns the check to run now for c, if any.
 func (p *Planner) Due(c chain.Capture, now int64) (Check, bool, error) {
-	if w, ok := p.deletion[c.ID]; ok {
-		confirm := w + deletionRecheck
+	if d, ok := p.deletion[c.ID]; ok {
+		confirm := d.window + deletionRecheck
 		switch {
-		case now < confirm:
+		case p.checked[c.ID] >= confirm || c.LastWindow >= confirm:
+			delete(p.deletion, c.ID)
+		case now < max(confirm, d.seenAt+deletionRecheck):
 			return Check{}, false, nil
-		case p.open(confirm, now) && p.checked[c.ID] < confirm:
+		case p.open(confirm, now):
 			return Check{Capture: c, Window: confirm}, true, nil
 		default:
 			delete(p.deletion, c.ID)
@@ -107,28 +115,36 @@ const (
 	Recheck
 )
 
-// Observed records the observation of check k and says what to do with it.
-// A deletion is first rechecked 600 s later, then submitted with that window.
-func (p *Planner) Observed(k Check, status uint8, normVersion string, textHash [32]byte) Decision {
+// Observed records the observation of check k, made at time at, and says
+// what to do with it. A deletion is checked again in the window 600 s later,
+// at least 600 s after the first observation, then submitted with that window.
+// The pending deletion is kept until its window is certified or closed, so a
+// failed submission can be retried after Forget.
+func (p *Planner) Observed(k Check, at int64, status uint8, normVersion string, textHash [32]byte) Decision {
 	if p.checked == nil {
 		p.checked = map[uint64]int64{}
-		p.deletion = map[uint64]int64{}
+		p.deletion = map[uint64]pending{}
 	}
 	id := k.Capture.ID
-	p.checked[id] = k.Window
-	first, pending := p.deletion[id]
+	first, isPending := p.deletion[id]
 	if status == Deleted {
 		if !changed(k.Capture, status, normVersion, textHash) {
+			p.checked[id] = k.Window
 			delete(p.deletion, id)
 			return Skip
 		}
-		if pending && k.Window == first+deletionRecheck {
-			delete(p.deletion, id)
+		if isPending && k.Window == first.window+deletionRecheck {
+			if at < first.seenAt+deletionRecheck {
+				return Recheck
+			}
+			p.checked[id] = k.Window
 			return Submit
 		}
-		p.deletion[id] = k.Window
+		p.checked[id] = k.Window
+		p.deletion[id] = pending{window: k.Window, seenAt: at}
 		return Recheck
 	}
+	p.checked[id] = k.Window
 	delete(p.deletion, id)
 	if changed(k.Capture, status, normVersion, textHash) {
 		return Submit
