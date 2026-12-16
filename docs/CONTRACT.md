@@ -118,6 +118,13 @@ Receipts(captureID uint64, afterWindow int64, limit int) string
 // Panics if there is no such receipt or its text is not on chain.
 ReceiptText(captureID uint64, windowStart int64) string
 
+// Read only, for other realms. They return gno.land/p/stele/receipt values.
+// false means the capture or the receipt does not exist.
+IsCertified(captureID uint64) bool
+Content(captureID uint64) (receipt.Receipt, bool)   // latest certified receipt
+LastText(captureID uint64) (receipt.Receipt, bool)  // latest available one
+ReceiptAt(captureID uint64, windowStart int64) (receipt.Receipt, bool)
+
 // Read only. Dissents recorded against a certified receipt, in submission
 // order. Panics if there is no such receipt.
 Dissents(captureID uint64, windowStart int64) string
@@ -410,6 +417,19 @@ With Kubo: `ipfs add --cid-version 1 --raw-leaves --chunker size-1048576`, or
 `ipfs block put --cid-codec raw --mhtype sha2-256`. Both give this CID for a text
 of at most 1 MiB. A longer text is not stored on IPFS. Readers check
 what they fetch against `textHash`, so any gateway will do.
+
+**Citing a receipt from another realm.** A pure package cannot read realm
+state, so `gno.land/p/stele/receipt` only defines the `Receipt` type, the
+status constants, `StatusName` and `TextCID`. A realm that cites a proof
+imports it together with the Stele realm and calls `IsCertified`, `Content`,
+`LastText` or `ReceiptAt`. `LastText` returns the latest receipt that saw the
+text available, so a realm can still quote a text after a later receipt says
+it was deleted. These are plain reads: they need no payment, change nothing,
+and cost the same however long the capture history is. `Receipt` carries the capture id, URL, window, status, normalization
+version, text hash, the text when it is on chain, and the public keys of the
+witnesses that signed. The value is a copy, so changing it does not change the
+realm. A realm that must not trust the Stele realm can still check the
+signatures itself with `gno.land/p/stele/attest`.
 
 ## Events emitted by the realm (`chain.Emit`)
 

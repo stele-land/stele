@@ -43,6 +43,7 @@ type CaptureRecord struct {
 	LastStatus      uint8
 	LastNormVersion string
 	LastTextHash    [32]byte
+	LastTextWindow  int64 // Zero before the first receipt that saw the text.
 }
 
 // Capture opens a one-time capture of url. The ugnot sent with the call is
