@@ -58,3 +58,24 @@ curl -X DELETE $F     # remove them all
 - `status` defaults to `200`. A path that has no fixture answers `404`.
 - A query in `path` must be part of the request query, and other parameters are ignored: `/synd/tweet-result?id=10` answers X syndication requests for post 10 whatever their `lang` and `token`. The fixture with the most matching parameters wins, and two left equal answer `500` rather than a silent pick.
 - `for` takes a service name or an IP address, resolved when the fixture is set, so the service must be running: until then the fixture is refused with `400`. A fixture for one witness wins over one for all.
+
+## Run the scenarios
+
+`make scenarios` runs the eight end-to-end scenarios against the stack started by `make up`, and exits with `0` only if all of them pass. `make scenario NAME=normal` runs one.
+
+| Name | What it shows |
+|---|---|
+| `normal` | The committee certifies a page, and the escrow pays the witnesses who signed. |
+| `two-off` | With `w4` and `w5` stopped, the three left still certify. |
+| `three-off` | With three witnesses stopped there is no receipt, and the escrow stays held for its refund. |
+| `modified` | A watchlist page changes before its next hourly check: a new receipt, and the diff between the two certified texts. |
+| `deleted` | A watchlist page answers `410`: the deletion is certified, and the earlier text stays readable. |
+| `disagreement` | `w4` and `w5` see another version: the receipt is certified by the others, and their two dissents are recorded and shown. |
+| `cheat` | `w-cheat` signs a second version with `w5`'s key. Once a receipt carries `w5`'s honest signature, the two signatures are reported and `w5` is slashed. |
+| `reverify` | `docs/verify.py` checks a receipt from the chain alone and finds the same text hash. |
+
+The local witnesses only print the calls they would make. The script reads them from the witness logs and broadcasts them as `test1`, the local deployer, so it needs `gnokey` built from the gno commit in `GNO_REF` (`make -C gno.land install.gnokey` in a gno checkout), or its path in `GNOKEY`. `reverify` needs OpenSSL 3 or later, or its path in `OPENSSL` (see [VERIFY.md](VERIFY.md)).
+
+- **Timing.** Captures are checked in 5-minute windows and watchlist pages on the hour, so a full run takes between 30 and 80 minutes, depending on how far the next hour is. `modified` and `deleted` run in the background while the others go on, and nothing stops a witness while they need every one.
+- **`cheat` runs last.** It slashes `w5` for good: run `make down && make up` before running it again, or any scenario that needs five witnesses.
+- `three-off` doesn't wait 24 hours for the refund. It checks that the escrow is still held and that `RefundCapture` refuses to pay early; `realm/r/stele/settle_test.gno` covers the refund itself.
