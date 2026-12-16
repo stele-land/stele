@@ -33,6 +33,10 @@ This document is the single source of truth between the realm and the witness bo
 // -send ugnot = escrow. Returns the capture id.
 Capture(cur realm, url string) uint64
 
+// Returns the escrow of a capture that got no receipt before its deadline to
+// its requester. Direct wallet call with no -send; any wallet may call it.
+RefundCapture(cur realm, captureID uint64)
+
 // Creates a watchlist. everyMinutes >= 60 and a multiple of 5.
 CreateWatchlist(cur realm, name string, targets string, everyMinutes int) uint64
 // targets: one per line, a page URL or an X account (https://x.com/<handle>)
@@ -146,7 +150,8 @@ page, until a page has fewer than `limit` lines.
 read the capture, so check windows depend only on the capture:
 
 - first receipt, for every kind: `startWindow`. If it passes without a certified
-  receipt, `startWindow` + 1 h, + 2 h, and so on, until one is certified;
+  receipt, `startWindow` + 1 h, + 2 h, and so on, until one is certified. For a
+  `once` capture this stops at `startWindow` + 23 h (see the deadline below);
 - `once`: nothing after the first receipt;
 - `page`: every window that is a multiple of `everyMinutes` × 60 seconds;
 - `post`: the X schedule below.
@@ -311,6 +316,18 @@ accepts a receipt only if:
 
 So receipts of a capture are strictly ordered, and a witness cannot backdate one.
 
+**Escrow.** The first receipt of a `once` capture must have a `windowStart`
+before `startWindow` + 24 h. Watchlist captures have no deadline. When the
+first receipt of a capture with an escrow is certified, the realm splits the
+escrow equally between the witnesses whose attestations are in the receipt and
+sends each share to the wallet that registered the witness. The first witness
+of the bundle also gets the remainder of the division. Later receipts pay
+nothing.
+
+A `once` capture with no receipt by then has failed. Once every window before the
+deadline is closed, at `startWindow` + 24 h + 600 s, `RefundCapture` sends the
+whole escrow back to the wallet that requested the capture.
+
 **When to submit.** Witnesses submit the first receipt of a capture, then a new
 receipt only when the state differs from the last certified one: another
 `status`, another `textHash`, or another `normVersion`. The realm enforces it:
@@ -403,6 +420,8 @@ what they fetch against `textHash`, so any gateway will do.
 | `DissentRecorded` | `id`, `windowStart`, `status`, `textHash`, `witness` |
 | `ContentChanged` | `listID`, `url`, `kind` (`deleted` or `modified`), `receiptID` |
 | `WitnessSlashed` | `pubkey`, `captureID`, `windowStart`, `bond` |
+| `EscrowPaid` | `id`, `amount` |
+| `EscrowRefunded` | `id`, `amount`, `requester` |
 
 In `ReceiptCertified`, `textHash` is hex and `witnesses` lists the hex public
 keys of the attestations, comma-separated, in bundle order. In

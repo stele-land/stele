@@ -18,6 +18,9 @@ const (
 const (
 	retryEvery      = 3600
 	deletionRecheck = 600
+	// captureDeadline is how long after startWindow the realm accepts the
+	// first receipt of a once capture.
+	captureDeadline = 24 * 3600
 )
 
 // Planner keeps what this witness already checked. It is not shared: a
@@ -73,7 +76,11 @@ func (p *Planner) window(c chain.Capture, now int64) (int64, error) {
 		if now < c.StartWindow {
 			return 0, nil
 		}
-		return c.StartWindow + (now-c.StartWindow)/retryEvery*retryEvery, nil
+		w := c.StartWindow + (now-c.StartWindow)/retryEvery*retryEvery
+		if c.Kind == "once" && w >= c.StartWindow+captureDeadline {
+			return 0, nil
+		}
+		return w, nil
 	}
 	switch c.Kind {
 	case "once":
