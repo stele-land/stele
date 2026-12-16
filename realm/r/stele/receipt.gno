@@ -97,6 +97,29 @@ func SubmitReceipt(cur realm, captureID uint64, windowStart int64,
 	)
 }
 
+// AddReceiptText stores the text of a certified available receipt that was
+// submitted without it. The certified textHash is the authority, so anyone may
+// add it. Other statuses have a zero textHash, which no text matches.
+func AddReceiptText(cur realm, captureID uint64, windowStart int64, text string) {
+	caller := cur.Previous()
+	if !caller.IsUserCall() {
+		panic("adding a receipt text requires a direct wallet call")
+	}
+	if len(unsafe.OriginSend()) != 0 {
+		panic("adding a receipt text does not accept a payment")
+	}
+	receipt := getReceipt(captureID, windowStart)
+	if receipt.TextOnChain {
+		panic("receipt text is already stored on chain")
+	}
+	if text == "" || len(text) > maxOnChainText || sha256.Sum256([]byte(text)) != receipt.TextHash {
+		panic("text must be the whole normalized text of at most 1024 bytes")
+	}
+	runtime.AssertOriginCall()
+	receipt.Text = text
+	receipt.TextOnChain = true
+}
+
 // Receipts lists the certified receipts of a capture with a window greater
 // than afterWindow, in window order, one line per receipt as described in
 // docs/CONTRACT.md.

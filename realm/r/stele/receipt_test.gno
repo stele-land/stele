@@ -242,3 +242,54 @@ func TestReceiptReadsRejectUnknownIDs(cur realm, t *testing.T) {
 		t.Fatalf("Receipts before any receipt: %q", got)
 	}
 }
+
+func TestAddReceiptTextToCertifiedReceipt(cur realm, t *testing.T) {
+	defer setupReceipts(cur, t, "page")()
+	setCaptureTime(t, availableWindow)
+	SubmitReceipt(cross(cur), receiptCaptureID, availableWindow, 1, "1", availableHash(), "", bundle(t, availableBlocks()[:3]))
+	before := Receipts(receiptCaptureID, 0, 100)
+
+	add := func(windowStart int64, text string) func() {
+		return func() { AddReceiptText(cross(cur), receiptCaptureID, windowStart, text) }
+	}
+	for _, tc := range []struct {
+		window int64
+		text   string
+		want   string
+	}{
+		{availableWindow, "", "text must be the whole normalized text of at most 1024 bytes"},
+		{availableWindow, availableText + " ", "text must be the whole normalized text of at most 1024 bytes"},
+		{availableWindow, strings.Repeat("a", 1025), "text must be the whole normalized text of at most 1024 bytes"},
+		{availableWindow + captureWindow, availableText, "unknown receipt"},
+	} {
+		requireWitnessAbort(t, revive(add(tc.window, tc.text)), tc.want)
+	}
+	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", 1)))
+	requireWitnessAbort(t, revive(add(availableWindow, availableText)), "adding a receipt text does not accept a payment")
+	testing.SetOriginSend(nil)
+	if Receipts(receiptCaptureID, 0, 100) != before {
+		t.Fatal("a rejected text changed the receipt")
+	}
+
+	add(availableWindow, availableText)()
+	if got := ReceiptText(receiptCaptureID, availableWindow); got != availableText {
+		t.Fatalf("ReceiptText: %q", got)
+	}
+	if got := Receipts(receiptCaptureID, 0, 100); got != strings.Replace(before, " 0 ", " 1 ", 1) {
+		t.Fatalf("Receipts after adding the text: %q", got)
+	}
+	requireWitnessAbort(t, revive(add(availableWindow, availableText)), "receipt text is already stored on chain")
+
+	setCaptureTime(t, deletedWindow)
+	SubmitReceipt(cross(cur), receiptCaptureID, deletedWindow, 2, "1", [32]byte{}, "", bundle(t, deletedBlocks(t)[:3]))
+	requireWitnessAbort(t, revive(add(deletedWindow, availableText)), "text must be the whole normalized text of at most 1024 bytes")
+
+	for _, text := range []string{"", strings.Repeat("a", maxOnChainText+1)} {
+		window := deletedWindow + captureWindow
+		captureReceipts(receiptCaptureID, false).Set(windowKey(window), &Receipt{WindowStart: window, Status: 1, NormVersion: "1", TextHash: sha256.Sum256([]byte(text))})
+		requireWitnessAbort(t, revive(add(window, text)), "text must be the whole normalized text of at most 1024 bytes")
+	}
+
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/test/another"))
+	requireWitnessAbort(t, revive(add(availableWindow, availableText)), "adding a receipt text requires a direct wallet call")
+}

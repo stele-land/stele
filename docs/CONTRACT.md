@@ -80,6 +80,11 @@ SubmitReceipt(cur realm, captureID uint64, windowStart int64,
     attestations []byte)
 // attestations: k to n blocks of 96 bytes = public key (32) || signature (64)
 
+// Stores the text of a certified available receipt submitted without it.
+// Direct wallet call with no -send; any wallet may call it. The text must be
+// at most the max on-chain text size and hash to the certified textHash.
+AddReceiptText(cur realm, captureID uint64, windowStart int64, text string)
+
 // A dissenting witness records what it saw.
 SubmitAttestation(cur realm, captureID uint64, windowStart int64,
     status uint8, normVersion string, textHash [32]byte, attestation []byte)
@@ -241,8 +246,9 @@ signature and active committee membership before counting a distinct key
 toward quorum. A missing or unreachable peer can be retried while the window
 is open.
 
-While the realm has no `SubmitReceipt` entry point, run a witness in dry-run
-mode against an RPC that exposes `Captures`:
+To test witness polling and quorum collection without broadcasting a
+transaction, run a witness in dry-run mode against an RPC that exposes
+`Captures`:
 
 ```sh
 stele-witness run --dry-run -key witness.key -chain dev \
@@ -318,8 +324,9 @@ unavailable is recorded but never reported as a deletion.
 
 **Text.** The text is stored on chain only when `text` is the whole normalized
 text, at most the max on-chain text size, and `sha256(text) == textHash`.
-Otherwise `text` must be empty and only the hash is stored. The full text is
-then on IPFS as a single raw block (CIDv1, codec `raw` 0x55, sha2-256). Its CID
+Otherwise `text` must be empty and only the hash is stored. If a short text
+was left out, `AddReceiptText` can store it later against the certified hash.
+The full text is then on IPFS as a single raw block (CIDv1, codec `raw` 0x55, sha2-256). Its CID
 derives from the hash:
 
 ```
