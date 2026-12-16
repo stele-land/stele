@@ -138,18 +138,68 @@ func TestRunRetriesAFailedDissent(t *testing.T) {
 	}
 }
 
-func TestRunDoesNotDissentOnAClosedWindow(t *testing.T) {
-	runner, calls, _ := dissentRunner(t, "what I saw")
+func TestRunDissentsAfterSigningCloses(t *testing.T) {
+	runner, calls, observations := dissentRunner(t, "what I saw")
 	capture := chain.Capture{ID: 42, Kind: "once", StartWindow: 600}
 	if err := runner.Run(t.Context(), capture, 600); err != nil {
 		t.Fatal(err)
 	}
-	capture = certified(capture, 600, plan.Available, "what the others saw")
-	if err := runner.Run(t.Context(), capture, 1200); err != nil {
+	original, _, err := runner.Journal.load(42, 600)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(*calls) != 0 {
-		t.Fatalf("dissented %d windows after the receipt", (1200-600)/300)
+	// Certified at windowStart + 599 and first seen at + 603.
+	capture = certified(capture, 600, plan.Deleted, "")
+	if err := runner.Run(t.Context(), capture, 1203); err != nil {
+		t.Fatal(err)
+	}
+	if len(*calls) != 1 || (*calls)[0].Block != original.Block || (*calls)[0].Receipt != original.Receipt {
+		t.Fatalf("got %d dissents, want 1 with the original block", len(*calls))
+	}
+	late := attest.NewReceipt(43, 600, plan.Available, "1", "signed late")
+	if err := runner.Journal.reserve(runner.Signer, late, "signed late"); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := runner.Journal.load(43, 600); err != nil || found {
+		t.Fatalf("signed a closed window: found=%t, err=%v", found, err)
+	}
+	if *observations != 1 {
+		t.Fatalf("observed %d times, want 1", *observations)
+	}
+}
+
+func TestRunDissentsUntilTheDissentPeriodEnds(t *testing.T) {
+	for _, tc := range []struct {
+		now  int64
+		want int
+	}{{600 + dissentPeriod - 1, 1}, {600 + dissentPeriod, 0}} {
+		runner, calls, _ := dissentRunner(t, "what I saw")
+		capture := chain.Capture{ID: 42, Kind: "once", StartWindow: 600}
+		if err := runner.Run(t.Context(), capture, 600); err != nil {
+			t.Fatal(err)
+		}
+		capture = certified(capture, 600, plan.Available, "what the others saw")
+		if err := runner.Run(t.Context(), capture, tc.now); err != nil {
+			t.Fatal(err)
+		}
+		if len(*calls) != tc.want {
+			t.Fatalf("at %d: got %d dissents, want %d", tc.now, len(*calls), tc.want)
+		}
+	}
+}
+
+func TestRunBatchDissentsAfterSigningCloses(t *testing.T) {
+	runner, calls, _ := dissentRunner(t, "what I saw")
+	window := time.Now().Unix()/300*300 - 600
+	capture := chain.Capture{ID: 42, Kind: "once", StartWindow: window}
+	if err := runner.Run(t.Context(), capture, window); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.RunBatch(t.Context(), []chain.Capture{certified(capture, window, plan.Deleted, "")}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(*calls) != 1 {
+		t.Fatalf("got %d dissents, want 1", len(*calls))
 	}
 }
 
@@ -213,7 +263,7 @@ func TestRunDissentsOnceAcrossRestarts(t *testing.T) {
 	if len(*calls) != 1 {
 		t.Fatalf("got %d dissents across a restart, want 1", len(*calls))
 	}
-	if err := journal.Prune(600); err != nil {
+	if err := journal.Prune(600, 600); err != nil {
 		t.Fatal(err)
 	}
 	if done, err := journal.dissented(42, 600); err != nil || done {

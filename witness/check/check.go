@@ -50,8 +50,8 @@ func (r *Runner) Run(ctx context.Context, capture chain.Capture, now int64) erro
 		return fmt.Errorf("incomplete witness check configuration")
 	}
 	current := now / r.Planner.Window * r.Planner.Window
-	if err := r.Journal.Prune(current - 2*r.Planner.Window); err != nil {
-		return fmt.Errorf("prune receipt journal: %w", err)
+	if err := r.prune(current); err != nil {
+		return err
 	}
 	r.mu.Lock()
 	check, due, checkErr := r.Planner.Due(capture, now)
@@ -74,6 +74,19 @@ func (r *Runner) Run(ctx context.Context, capture chain.Capture, now int64) erro
 		}
 	}
 	return checkErr
+}
+
+// dissentPeriod matches the realm: a dissent is accepted until this many
+// seconds after the window starts.
+const dissentPeriod = 3600
+
+// prune stops signing two windows back, when the realm stops certifying, but
+// keeps the signed blocks until the dissent period of their window is over.
+func (r *Runner) prune(current int64) error {
+	if err := r.Journal.Prune(current-2*r.Planner.Window, current-dissentPeriod); err != nil {
+		return fmt.Errorf("prune receipt journal: %w", err)
+	}
+	return nil
 }
 
 func (r *Runner) observe(ctx context.Context, check plan.Check, now int64) error {
@@ -106,8 +119,7 @@ func (r *Runner) observe(ctx context.Context, check plan.Check, now int64) error
 
 // dissentDue returns the journal entry of the latest certified window when the
 // quorum certified something else. The journal holds at most one signature per
-// window, so a dissent never signs a second version of the same window, and it
-// keeps only open windows, well within the realm's dissent period.
+// window, so a dissent never signs a second version of the same window.
 func (r *Runner) dissentDue(capture chain.Capture) (signed, bool, error) {
 	window := capture.LastWindow
 	if capture.LastTextHash == nil {

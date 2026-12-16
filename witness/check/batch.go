@@ -21,8 +21,8 @@ func (r *Runner) RunBatch(ctx context.Context, captures []chain.Capture, workers
 	}
 	now := time.Now().Unix()
 	current := now / r.Planner.Window * r.Planner.Window
-	if err := r.Journal.Prune(current - 2*r.Planner.Window); err != nil {
-		return fmt.Errorf("prune receipt journal: %w", err)
+	if err := r.prune(current); err != nil {
+		return err
 	}
 
 	type job struct {
