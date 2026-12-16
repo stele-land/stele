@@ -94,5 +94,9 @@ func batchRunner(t *testing.T) *Runner {
 		},
 		Active: func(context.Context, [32]byte) (bool, error) { return true, nil },
 		Submit: func(context.Context, attest.Receipt, string, []byte) error { return nil },
+		Dissent: func(context.Context, attest.Receipt, [attest.AttestationSize]byte) error {
+			t.Error("dissented without a certified receipt")
+			return nil
+		},
 	}
 }

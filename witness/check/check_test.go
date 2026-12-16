@@ -79,6 +79,10 @@ func TestRunRetriesSameReceiptUntilQuorumAndSubmission(t *testing.T) {
 			}
 			return nil
 		},
+		Dissent: func(context.Context, attest.Receipt, [attest.AttestationSize]byte) error {
+			t.Fatal("dissented without a certified receipt")
+			return nil
+		},
 	}
 	for i, wantErr := range []error{nil, submissionErr, nil, nil} {
 		if err := r.Run(t.Context(), capture, int64(window+i)); !errors.Is(err, wantErr) {
@@ -123,6 +127,10 @@ func TestRunRestoresSignedWindowAndChecksNextWindow(t *testing.T) {
 			Active: func(context.Context, [32]byte) (bool, error) { return true, nil },
 			Submit: func(context.Context, attest.Receipt, string, []byte) error {
 				t.Fatal("submitted without quorum")
+				return nil
+			},
+			Dissent: func(context.Context, attest.Receipt, [attest.AttestationSize]byte) error {
+				t.Fatal("dissented without a certified receipt")
 				return nil
 			},
 		}

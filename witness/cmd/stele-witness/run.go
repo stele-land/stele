@@ -34,7 +34,7 @@ const (
 
 func run(args []string) error {
 	flags := flag.NewFlagSet("run", flag.ContinueOnError)
-	dryRun := flags.Bool("dry-run", false, "print receipt calls as JSON without broadcasting")
+	dryRun := flags.Bool("dry-run", false, "print receipt and dissent calls as JSON without broadcasting")
 	key := flags.String("key", "", "witness key file")
 	state := flags.String("state-dir", "", "receipt journal directory (default: KEY.receipts)")
 	chainID := flags.String("chain", "", "chain ID")
@@ -132,6 +132,15 @@ func run(args []string) error {
 		},
 		Submit: func(_ context.Context, receipt attest.Receipt, text string, bundle []byte) error {
 			call, err := chain.PrepareReceiptCall(*realm, receipt, text, bundle)
+			if err != nil {
+				return err
+			}
+			outputMu.Lock()
+			defer outputMu.Unlock()
+			return output.Encode(call)
+		},
+		Dissent: func(_ context.Context, receipt attest.Receipt, block [attest.AttestationSize]byte) error {
+			call, err := chain.PrepareAttestationCall(*realm, receipt, block)
 			if err != nil {
 				return err
 			}

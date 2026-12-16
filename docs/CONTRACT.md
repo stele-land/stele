@@ -361,6 +361,13 @@ Witnesses only sign a window when they see a change, so a witness that alone
 sees a change has no receipt to dissent from, and nothing is recorded. A
 dissent never changes the receipt or the capture state.
 
+The witness (`stele-witness run`) dissents on its own: when the latest
+certified window of a capture differs from the version it signed for that
+window, it submits that same signed block, never a new signature. It stops
+signing a window after 10 minutes, like the realm, but keeps the signed block
+until the 1-hour period ends, so a receipt certified late in the window can
+still be disputed.
+
 `Dissents` returns one line per dissent:
 
 ```

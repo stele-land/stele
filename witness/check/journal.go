@@ -19,9 +19,10 @@ import (
 // Journal reserves one immutable receipt per signing key, chain, realm,
 // capture and window. Reuse its directory whenever the signing key is reused.
 type Journal struct {
-	dir           string
-	mu            sync.Mutex
-	prunedThrough int64
+	dir            string
+	mu             sync.Mutex
+	prunedThrough  int64
+	removedThrough int64
 }
 
 func OpenJournal(dir string, signer *attest.Signer) (*Journal, error) {
@@ -51,6 +52,36 @@ func (j *Journal) path(captureID uint64, window int64) string {
 	return filepath.Join(j.dir, fmt.Sprintf("%d-%d.json", captureID, window))
 }
 
+// dissentPath marks a window this key already dissented on.
+func (j *Journal) dissentPath(captureID uint64, window int64) string {
+	return filepath.Join(j.dir, fmt.Sprintf("%d-%d.dissent", captureID, window))
+}
+
+func (j *Journal) dissented(captureID uint64, window int64) (bool, error) {
+	_, err := os.Stat(j.dissentPath(captureID, window))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// markDissented survives restarts, so a dissent is sent once per window.
+func (j *Journal) markDissented(captureID uint64, window int64) error {
+	unlock, err := j.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	file, err := os.OpenFile(j.dissentPath(captureID, window), os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	return syncDirectory(j.dir)
+}
+
 func (j *Journal) load(captureID uint64, window int64) (signed, bool, error) {
 	raw, err := os.ReadFile(j.path(captureID, window))
 	if errors.Is(err, os.ErrNotExist) {
@@ -69,12 +100,15 @@ func (j *Journal) load(captureID uint64, window int64) (signed, bool, error) {
 	return candidate, true, nil
 }
 
-// Prune closes windows through cutoff before deleting their receipt files.
-// The persisted cutoff only advances, even if the system clock goes back.
-func (j *Journal) Prune(cutoff int64) error {
+// Prune closes windows through cutoff, so no new signature is reserved for
+// them, and deletes the files of windows through remove. Signed blocks of
+// closed windows stay readable for a dissent until remove passes them. The
+// persisted cutoff only advances, even if the system clock goes back.
+func (j *Journal) Prune(cutoff, remove int64) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if cutoff <= j.prunedThrough {
+	remove = min(remove, cutoff)
+	if cutoff <= j.prunedThrough && remove <= j.removedThrough {
 		return nil
 	}
 	unlock, err := j.lock()
@@ -107,12 +141,16 @@ func (j *Journal) Prune(cutoff int64) error {
 		return err
 	}
 	for _, entry := range entries {
-		base, jsonFile := strings.CutSuffix(entry.Name(), ".json")
+		base, known := strings.CutSuffix(entry.Name(), ".json")
+		if !known {
+			base, known = strings.CutSuffix(entry.Name(), ".dissent")
+		}
 		capture, window, separated := strings.Cut(base, "-")
 		id, idErr := strconv.ParseUint(capture, 10, 64)
 		start, startErr := strconv.ParseInt(window, 10, 64)
-		if !entry.Type().IsRegular() || !jsonFile || !separated || idErr != nil || startErr != nil ||
-			entry.Name() != filepath.Base(j.path(id, start)) || start <= 0 || start > cutoff {
+		if !entry.Type().IsRegular() || !known || !separated || idErr != nil || startErr != nil ||
+			(entry.Name() != filepath.Base(j.path(id, start)) && entry.Name() != filepath.Base(j.dissentPath(id, start))) ||
+			start <= 0 || start > remove {
 			continue
 		}
 		if err := os.Remove(filepath.Join(j.dir, entry.Name())); err != nil {
@@ -123,6 +161,7 @@ func (j *Journal) Prune(cutoff int64) error {
 		return err
 	}
 	j.prunedThrough = cutoff
+	j.removedThrough = max(j.removedThrough, remove)
 	return nil
 }
 

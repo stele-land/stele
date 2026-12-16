@@ -27,6 +27,9 @@ type Runner struct {
 	Active func(context.Context, [32]byte) (bool, error)
 	// Submit returns nil after the receipt is certified.
 	Submit func(context.Context, attest.Receipt, string, []byte) error
+	// Dissent publishes the local block of a window whose certified receipt
+	// differs from it (SubmitAttestation).
+	Dissent func(context.Context, attest.Receipt, [attest.AttestationSize]byte) error
 
 	mu sync.Mutex // protects Planner and completed
 
@@ -43,18 +46,21 @@ type signed struct {
 // Run schedules a new check independently of collection for older open windows.
 func (r *Runner) Run(ctx context.Context, capture chain.Capture, now int64) error {
 	if r.Planner == nil || r.Planner.Window <= 0 || r.Signer == nil || r.Journal == nil ||
-		r.Quorum <= 0 || r.Observe == nil || r.Collect == nil || r.Active == nil || r.Submit == nil {
+		r.Quorum <= 0 || r.Observe == nil || r.Collect == nil || r.Active == nil || r.Submit == nil || r.Dissent == nil {
 		return fmt.Errorf("incomplete witness check configuration")
 	}
 	current := now / r.Planner.Window * r.Planner.Window
-	if err := r.Journal.Prune(current - 2*r.Planner.Window); err != nil {
-		return fmt.Errorf("prune receipt journal: %w", err)
+	if err := r.prune(current); err != nil {
+		return err
 	}
 	r.mu.Lock()
 	check, due, checkErr := r.Planner.Due(capture, now)
 	r.mu.Unlock()
 	if checkErr == nil && due {
 		checkErr = r.observe(ctx, check, now)
+	}
+	if err := r.dissent(ctx, capture); err != nil {
+		checkErr = errors.Join(checkErr, err)
 	}
 	for _, window := range []int64{current - r.Planner.Window, current} {
 		r.mu.Lock()
@@ -68,6 +74,19 @@ func (r *Runner) Run(ctx context.Context, capture chain.Capture, now int64) erro
 		}
 	}
 	return checkErr
+}
+
+// dissentPeriod matches the realm: a dissent is accepted until this many
+// seconds after the window starts.
+const dissentPeriod = 3600
+
+// prune stops signing two windows back, when the realm stops certifying, but
+// keeps the signed blocks until the dissent period of their window is over.
+func (r *Runner) prune(current int64) error {
+	if err := r.Journal.Prune(current-2*r.Planner.Window, current-dissentPeriod); err != nil {
+		return fmt.Errorf("prune receipt journal: %w", err)
+	}
+	return nil
 }
 
 func (r *Runner) observe(ctx context.Context, check plan.Check, now int64) error {
@@ -96,6 +115,45 @@ func (r *Runner) observe(ctx context.Context, check plan.Check, now int64) error
 		r.mu.Unlock()
 	}
 	return err
+}
+
+// dissentDue returns the journal entry of the latest certified window when the
+// quorum certified something else. The journal holds at most one signature per
+// window, so a dissent never signs a second version of the same window.
+func (r *Runner) dissentDue(capture chain.Capture) (signed, bool, error) {
+	window := capture.LastWindow
+	if capture.LastTextHash == nil {
+		return signed{}, false, nil
+	}
+	if done, err := r.Journal.dissented(capture.ID, window); err != nil || done {
+		return signed{}, false, err
+	}
+	candidate, found, err := r.Journal.load(capture.ID, window)
+	if err != nil || !found {
+		return signed{}, false, err
+	}
+	receipt := candidate.Receipt
+	if receipt.Status == capture.LastStatus && receipt.NormVersion == capture.LastNormVersion &&
+		receipt.TextHash == *capture.LastTextHash {
+		return signed{}, false, nil
+	}
+	return candidate, true, nil
+}
+
+func (r *Runner) dissent(ctx context.Context, capture chain.Capture) error {
+	candidate, due, err := r.dissentDue(capture)
+	if err != nil || !due {
+		return err
+	}
+	// The realm only takes dissents from active witnesses.
+	active, err := r.Active(ctx, r.Signer.PublicKey())
+	if err != nil || !active {
+		return err
+	}
+	if err := r.Dissent(ctx, candidate.Receipt, candidate.Block); err != nil {
+		return err
+	}
+	return r.Journal.markDissented(capture.ID, capture.LastWindow)
 }
 
 func (r *Runner) deliver(ctx context.Context, captureID uint64, window int64) error {

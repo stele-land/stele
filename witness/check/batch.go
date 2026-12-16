@@ -21,8 +21,8 @@ func (r *Runner) RunBatch(ctx context.Context, captures []chain.Capture, workers
 	}
 	now := time.Now().Unix()
 	current := now / r.Planner.Window * r.Planner.Window
-	if err := r.Journal.Prune(current - 2*r.Planner.Window); err != nil {
-		return fmt.Errorf("prune receipt journal: %w", err)
+	if err := r.prune(current); err != nil {
+		return err
 	}
 
 	type job struct {
@@ -42,6 +42,11 @@ func (r *Runner) RunBatch(ctx context.Context, captures []chain.Capture, workers
 		var earliest int64
 		if due {
 			earliest = check.Window
+		}
+		if _, dissent, err := r.dissentDue(capture); err != nil || dissent {
+			if earliest == 0 || capture.LastWindow < earliest {
+				earliest = capture.LastWindow
+			}
 		}
 		for _, window := range []int64{current - r.Planner.Window, current} {
 			if window <= max(capture.LastWindow, r.completed[capture.ID]) || (earliest != 0 && window >= earliest) {
