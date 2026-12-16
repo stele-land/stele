@@ -77,3 +77,26 @@ independence. See the [committee limitations](docs/CONTRACT.md#receipts).
 ```
 
 [Live on Onyx testnet](https://onyx.testnets.gno.land/r/g1k69mdwy5cnrxaqwqfkzp7rednzef4x5ccfalv0/stele/v2) · [Deployment guide](docs/DEPLOY.md)
+
+### Local witness committee
+
+Run `make up` with Docker Compose. The local gnodev chain admits and registers
+five deterministic test keys at genesis using its pre-funded deployer wallet.
+Each witness checks its registration before Docker reports it healthy.
+Use `make logs` to follow the services and `make down` to remove the local stack
+and its volumes.
+
+`w1` through `w5` fetch the requested path and query from `fixtures:8095`.
+Set the response through `http://localhost:8095/_fixtures` before requesting
+a capture. The witnesses exchange signatures over the Compose network and
+print the prepared calls as JSON in dry-run mode. Each witness keeps its journal in a separate
+named volume across container recreations. Use `make down` before starting a
+fresh chain to reset the journals along with the chain.
+
+`w-cheat` deliberately signs conflicting text with the key of `w5`. It has
+a separate journal and no extra committee seat. Its signed block is available
+at `http://w-cheat:8080/attestations/<digest>` inside Compose. When a certified receipt
+includes the same key on a different version, the witness prints a
+`ReportEquivocation` call with both signatures. Other disagreements produce
+`SubmitAttestation`. These keys and
+the local witness image are for disposable tests only.
