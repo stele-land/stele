@@ -12,7 +12,9 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/stele-land/stele/witness/attest"
@@ -172,7 +174,8 @@ func main() {
 			return json.NewEncoder(os.Stdout).Encode(call)
 		},
 	}
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	mux := http.NewServeMux()
 	mux.Handle("/", exchange.Handler())
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
@@ -183,16 +186,28 @@ func main() {
 		fmt.Fprintf(w, "%x\n", local.PublicKey())
 	})
 	server := &http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	go func() { log.Fatal(server.ListenAndServe()) }()
+	go func() {
+		if err := server.ListenAndServe(); err != http.ErrServerClosed {
+			log.Fatal(err)
+		}
+	}()
 	log.Printf("%s public key %x", name, local.PublicKey())
-	for {
+	for ctx.Err() == nil {
 		captures, err := client.Captures(ctx, realm)
-		if err == nil {
+		if err == nil && ctx.Err() == nil {
 			err = runner.RunBatch(ctx, captures, 4)
 		}
-		if err != nil {
+		if err != nil && ctx.Err() == nil {
 			log.Print(err)
 		}
-		time.Sleep(2 * time.Second)
+		select {
+		case <-ctx.Done():
+		case <-time.After(2 * time.Second):
+		}
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdown); err != nil {
+		log.Printf("HTTP shutdown: %v", err)
 	}
 }
