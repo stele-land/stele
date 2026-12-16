@@ -51,3 +51,23 @@ func TestInvalidReceiptFields(t *testing.T) {
 		t.Fatal("accepted invalid UTF-8")
 	}
 }
+
+func TestParseSignedVersion(t *testing.T) {
+	var b []byte
+	b = append(b, 1, 0, 2, 'v', '1')
+	for i := 0; i < 32; i++ {
+		b = append(b, byte(i))
+	}
+	for i := 0; i < 64; i++ {
+		b = append(b, byte(100+i))
+	}
+	v, err := ParseSignedVersion(b)
+	if err != nil || v.Status != 1 || v.NormVersion != "v1" || v.TextHash[31] != 31 || v.Signature[0] != 100 || v.Signature[63] != 163 {
+		t.Fatalf("parsed %+v, %v", v, err)
+	}
+	for _, bad := range [][]byte{nil, b[:2], b[:len(b)-1], append(append([]byte(nil), b...), 0)} {
+		if _, err := ParseSignedVersion(bad); err == nil {
+			t.Fatalf("accepted %d bytes", len(bad))
+		}
+	}
+}

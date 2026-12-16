@@ -42,6 +42,9 @@ func RegisterWitness(cur realm, pubkey [32]byte, operator string, proof [64]byte
 	if _, exists := witnesses[pubkey]; exists {
 		panic("witness key is already registered")
 	}
+	if _, slashed := slashedWitnesses[pubkey]; slashed {
+		panic("witness key was slashed")
+	}
 	if activeWitnessCount >= quorumN {
 		panic("witness committee is full")
 	}

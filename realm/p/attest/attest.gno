@@ -45,3 +45,28 @@ func appendString(message []byte, s string) []byte {
 func Verify(pubkey [32]byte, digest [32]byte, signature [64]byte) bool {
 	return ed25519.Verify(pubkey[:], digest[:], signature[:])
 }
+
+// SignedVersion is one version of a receipt signed by a witness, as passed to
+// ReportEquivocation.
+type SignedVersion struct {
+	Status      uint8
+	NormVersion string
+	TextHash    [32]byte
+	Signature   [64]byte
+}
+
+// ParseSignedVersion decodes status (1) || normVersion length (2, big-endian)
+// || normVersion || textHash (32) || signature (64).
+func ParseSignedVersion(b []byte) (SignedVersion, error) {
+	if len(b) < 3 {
+		return SignedVersion{}, errors.New("signed version is too short")
+	}
+	n := int(binary.BigEndian.Uint16(b[1:3]))
+	if len(b) != 3+n+32+64 {
+		return SignedVersion{}, errors.New("signed version has the wrong length")
+	}
+	v := SignedVersion{Status: b[0], NormVersion: string(b[3 : 3+n])}
+	copy(v.TextHash[:], b[3+n:3+n+32])
+	copy(v.Signature[:], b[3+n+32:])
+	return v, nil
+}

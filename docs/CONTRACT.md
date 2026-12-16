@@ -92,10 +92,14 @@ SubmitAttestation(cur realm, captureID uint64, windowStart int64,
 // attestation: a single 96-byte block
 
 // Two conflicting signatures from the same witness, same capture, same window.
+// Direct wallet call with no -send; any wallet may report.
 ReportEquivocation(cur realm, captureID uint64, windowStart int64,
     pubkey [32]byte, versionA []byte, versionB []byte)
 // version: status (1) || normVersion length (2, big-endian) || normVersion
 //          || textHash (32) || signature (64)
+
+// Read the slash of a witness key. false means the key was never slashed.
+GetSlashedWitness(pubkey [32]byte) (Slash, bool)
 
 // Read only. Captures with an id greater than afterID, in id order,
 // at most limit lines (limit is capped at 100).
@@ -191,7 +195,7 @@ Only the depositor can withdraw. Re-registration requires fresh admission.
 (`Bond` in ugnot), and `WithdrawAfter` (Unix seconds, zero for an active witness).
 Requesting exit makes the witness inactive immediately. The bond stays locked
 for 24 hours after the request so evidence of equivocation can still be
-submitted once slashing is implemented. After the delay the depositor can
+reported (see **Equivocation** below). After the delay the depositor can
 withdraw the remaining bond, which removes the registration.
 
 ### Witness registration proof
@@ -341,6 +345,29 @@ dissent never changes the receipt or the capture state.
 
 `textHash` and the 96-byte `attestation` are hex.
 
+**Equivocation.** A witness signs at most one version of a capture window. The
+Go witness enforces it with its receipt journal, which keeps the first
+signature of each window. An operator must never run the same key on two
+machines with separate journals, or restart a witness without its journal
+while a window it signed is still open. Two signatures by the same key over
+different versions of the same capture and window prove that the witness lied
+in at least one of them. `ReportEquivocation` accepts them only if:
+
+- the key is registered, active or waiting for its exit delay;
+- both versions follow the receipt field rules and both signatures are valid
+  for that capture and window;
+- the versions differ: another `status`, `textHash` or `normVersion`.
+
+The realm then removes the witness, frees its seat, confiscates its whole bond
+and emits `WitnessSlashed`. The key can never be admitted or register again.
+The bond stays in the realm: it is not paid to the reporter, so a witness
+cannot get it back by reporting itself from another wallet. Receipts the
+witness already signed stay certified. Disagreeing with other witnesses is
+never equivocation: each of them signed only one version.
+
+`GetSlashedWitness` returns the registration as it was (`Witness`, with the
+bond it lost), `CaptureID`, `WindowStart`, `Reporter` and `At` (Unix seconds).
+
 **Changes.** When a certified receipt follows another one with the same
 `normVersion`, the realm emits `ContentChanged`:
 
@@ -375,11 +402,12 @@ what they fetch against `textHash`, so any gateway will do.
 | `ReceiptCertified` | `id`, `windowStart`, `status`, `textHash`, `witnesses` |
 | `DissentRecorded` | `id`, `windowStart`, `status`, `textHash`, `witness` |
 | `ContentChanged` | `listID`, `url`, `kind` (`deleted` or `modified`), `receiptID` |
-| `WitnessSlashed` | `pubkey`, `captureID` |
+| `WitnessSlashed` | `pubkey`, `captureID`, `windowStart`, `bond` |
 
 In `ReceiptCertified`, `textHash` is hex and `witnesses` lists the hex public
 keys of the attestations, comma-separated, in bundle order. In
-`DissentRecorded`, `textHash` and `witness` (the public key) are hex.
+`DissentRecorded`, `textHash` and `witness` (the public key) are hex. In
+`WitnessSlashed`, `pubkey` is hex and `bond` is the confiscated amount in ugnot.
 
 Events are for indexers and the web front end. Witnesses do not depend on them:
 they read `Captures` (see above).

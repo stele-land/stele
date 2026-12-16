@@ -26,6 +26,9 @@ func AdmitWitness(cur realm, pubkey [32]byte) {
 	if _, exists := witnesses[pubkey]; exists {
 		panic("witness key is already registered")
 	}
+	if _, slashed := slashedWitnesses[pubkey]; slashed {
+		panic("witness key was slashed")
+	}
 	runtime.AssertOriginCall()
 	admissions[pubkey] = true
 }
