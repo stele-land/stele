@@ -120,7 +120,7 @@ func writeCaptureLine(b *strings.Builder, c *CaptureRecord) {
 	b.WriteByte('\n')
 }
 
-// validateCaptureURL accepts an absolute http or https URL with a host and no
+// validateCaptureURL accepts an absolute http or https URL with a hostname and no
 // whitespace or control characters, so a Captures line always has nine fields.
 func validateCaptureURL(rawURL string) {
 	if rawURL == "" || len(rawURL) > maxCaptureURLLength || !utf8.ValidString(rawURL) {
@@ -132,7 +132,7 @@ func validateCaptureURL(rawURL string) {
 		}
 	}
 	parsed, err := url.Parse(rawURL)
-	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Hostname() == "" {
 		panic("url must be an absolute http or https URL")
 	}
 }

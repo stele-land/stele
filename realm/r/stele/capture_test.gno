@@ -112,6 +112,8 @@ func TestCaptureRejectsInvalidCalls(cur realm, t *testing.T) {
 		"ftp://example.com/a":                                             "url must be an absolute http or https URL",
 		"example.com/a":                                                   "url must be an absolute http or https URL",
 		"https:///a":                                                      "url must be an absolute http or https URL",
+		"https://:443/a":                                                  "url must be an absolute http or https URL",
+		"https://[]/a":                                                    "url must be an absolute http or https URL",
 	} {
 		requireWitnessAbort(t, revive(func() { Capture(cross(cur), raw) }), reason)
 	}
