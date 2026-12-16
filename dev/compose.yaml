@@ -1,7 +1,31 @@
 name: stele
 
+x-witness: &witness
+  image: stele-local-witness
+  pull_policy: never
+  depends_on:
+    chain: {condition: service_healthy}
+    fixtures: {condition: service_healthy}
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+    interval: 5s
+    timeout: 4s
+    retries: 12
+
 services:
+  genesis:
+    image: stele-local-witness
+    build:
+      context: ../witness
+      dockerfile: local.Dockerfile
+    user: "0"
+    command: [genesis]
+    volumes:
+      - genesis:/genesis
+
   chain:
+    depends_on:
+      genesis: {condition: service_completed_successfully}
     image: stele-gnodev:${GNO_REF:?run make up from the repository root}
     build:
       context: https://github.com/gnolang/gno.git#${GNO_REF}
@@ -12,7 +36,10 @@ services:
       - -node-rpc-listener=0.0.0.0:26657
       - -web-listener=0.0.0.0:8888
       - -empty-blocks
+      - -txs-file=/genesis/witnesses.jsonl
+      - -paths=gno.land/r/stele/stele
     volumes:
+      - genesis:/genesis:ro
       - ../realm:/stele/realm:ro
     ports:
       - 127.0.0.1:26657:26657
@@ -39,3 +66,30 @@ services:
       interval: 2s
       timeout: 2s
       retries: 30
+
+  w1:
+    <<: *witness
+    command: [w1]
+
+  w2:
+    <<: *witness
+    command: [w2]
+
+  w3:
+    <<: *witness
+    command: [w3]
+
+  w4:
+    <<: *witness
+    command: [w4]
+
+  w5:
+    <<: *witness
+    command: [w5]
+
+  w-cheat:
+    <<: *witness
+    command: [w-cheat]
+
+volumes:
+  genesis:

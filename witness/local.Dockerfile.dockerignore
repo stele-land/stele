@@ -1,0 +1,7 @@
+*
+!go.mod
+!go.sum
+!**/*.go
+!normalize/VERSION
+!normalize/declarations/*.json
+**/*_test.go
