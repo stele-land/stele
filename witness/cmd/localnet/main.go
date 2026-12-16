@@ -164,8 +164,8 @@ func main() {
 			}
 			return json.NewEncoder(os.Stdout).Encode(call)
 		},
-		Dissent: func(_ context.Context, r attest.Receipt, b [attest.AttestationSize]byte) error {
-			call, err := chain.PrepareAttestationCall(realm, r, b)
+		Dissent: func(ctx context.Context, r attest.Receipt, b [attest.AttestationSize]byte) error {
+			call, err := disagreementCall(ctx, client, r, b)
 			if err != nil {
 				return err
 			}
