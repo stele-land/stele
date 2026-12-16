@@ -85,7 +85,8 @@ SubmitReceipt(cur realm, captureID uint64, windowStart int64,
 // at most the max on-chain text size and hash to the certified textHash.
 AddReceiptText(cur realm, captureID uint64, windowStart int64, text string)
 
-// A dissenting witness records what it saw.
+// A dissenting witness records what it saw. Direct wallet call with no -send;
+// any wallet may submit, the attestation is the authority.
 SubmitAttestation(cur realm, captureID uint64, windowStart int64,
     status uint8, normVersion string, textHash [32]byte, attestation []byte)
 // attestation: a single 96-byte block
@@ -108,6 +109,10 @@ Receipts(captureID uint64, afterWindow int64, limit int) string
 // Read only. The text of a certified receipt, when it is stored on chain.
 // Panics if there is no such receipt or its text is not on chain.
 ReceiptText(captureID uint64, windowStart int64) string
+
+// Read only. Dissents recorded against a certified receipt, in submission
+// order. Panics if there is no such receipt.
+Dissents(captureID uint64, windowStart int64) string
 ```
 
 `Captures` returns one line per capture, fields separated by a single space:
@@ -312,6 +317,30 @@ receipt that does not change its state.
 zeros otherwise. `normVersion` is valid UTF-8, at most 64 bytes, and is not
 empty, not `-`, and has no whitespace or control characters.
 
+**Dissents.** A witness that saw something other than a certified receipt can
+record it with `SubmitAttestation`, signed exactly like a receipt for the same
+capture and window. The realm accepts it only if:
+
+- a receipt is certified for that capture and window, and the dissent differs
+  from it: another `status`, `textHash` or `normVersion`, with the same field
+  rules as a receipt;
+- it is submitted less than 1 hour after `windowStart`;
+- the key is an active witness that did not sign the receipt (signing both is
+  equivocation) and has not dissented on it yet;
+- the signature is valid.
+
+Witnesses only sign a window when they see a change, so a witness that alone
+sees a change has no receipt to dissent from, and nothing is recorded. A
+dissent never changes the receipt or the capture state.
+
+`Dissents` returns one line per dissent:
+
+```
+<status> <normVersion> <textHash> <attestation>
+```
+
+`textHash` and the 96-byte `attestation` are hex.
+
 **Changes.** When a certified receipt follows another one with the same
 `normVersion`, the realm emits `ContentChanged`:
 
@@ -344,11 +373,13 @@ what they fetch against `textHash`, so any gateway will do.
 |---|---|
 | `CaptureRequested` | `id`, `url`, `windowStart` |
 | `ReceiptCertified` | `id`, `windowStart`, `status`, `textHash`, `witnesses` |
+| `DissentRecorded` | `id`, `windowStart`, `status`, `textHash`, `witness` |
 | `ContentChanged` | `listID`, `url`, `kind` (`deleted` or `modified`), `receiptID` |
 | `WitnessSlashed` | `pubkey`, `captureID` |
 
 In `ReceiptCertified`, `textHash` is hex and `witnesses` lists the hex public
-keys of the attestations, comma-separated, in bundle order.
+keys of the attestations, comma-separated, in bundle order. In
+`DissentRecorded`, `textHash` and `witness` (the public key) are hex.
 
 Events are for indexers and the web front end. Witnesses do not depend on them:
 they read `Captures` (see above).

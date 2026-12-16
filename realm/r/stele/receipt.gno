@@ -38,6 +38,7 @@ type Receipt struct {
 	Text         string // Empty when the text is only on IPFS.
 	TextOnChain  bool
 	Attestations []byte
+	Dissents     []Dissent
 }
 
 // SubmitReceipt certifies what k to n active witnesses saw for a capture in
