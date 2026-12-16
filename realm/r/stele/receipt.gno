@@ -88,6 +88,9 @@ func SubmitReceipt(cur realm, captureID uint64, windowStart int64,
 	record.LastStatus = status
 	record.LastNormVersion = normVersion
 	record.LastTextHash = textHash
+	if status == statusAvailable {
+		record.LastTextWindow = windowStart
+	}
 
 	chain.Emit("ReceiptCertified",
 		"id", strconv.FormatUint(captureID, 10),

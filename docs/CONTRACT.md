@@ -424,8 +424,8 @@ status constants, `StatusName` and `TextCID`. A realm that cites a proof
 imports it together with the Stele realm and calls `IsCertified`, `Content`,
 `LastText` or `ReceiptAt`. `LastText` returns the latest receipt that saw the
 text available, so a realm can still quote a text after a later receipt says
-it was deleted. These are plain reads: they need no payment and change
-nothing. `Receipt` carries the capture id, URL, window, status, normalization
+it was deleted. These are plain reads: they need no payment, change nothing,
+and cost the same however long the capture history is. `Receipt` carries the capture id, URL, window, status, normalization
 version, text hash, the text when it is on chain, and the public keys of the
 witnesses that signed. The value is a copy, so changing it does not change the
 realm. A realm that must not trust the Stele realm can still check the

@@ -117,3 +117,41 @@ func TestLastTextIsTheLatestAvailableText(cur realm, t *testing.T) {
 		t.Fatalf("LastText: %+v, %v", said, ok)
 	}
 }
+
+// appendUnavailable writes count alternating deleted and unavailable receipts
+// after the last one. Certifying that many windows would need signatures for
+// each, so the history is written directly.
+func appendUnavailable(count int) {
+	record := getCapture(receiptCaptureID)
+	tree := captureReceipts(receiptCaptureID, true)
+	window := record.LastWindow
+	if window == 0 {
+		window = availableWindow
+	}
+	for i := 0; i < count; i++ {
+		window += captureWindow
+		status := uint8(2 + i%2)
+		tree.Set(windowKey(window), &Receipt{WindowStart: window, Status: status, NormVersion: "1"})
+		record.LastWindow, record.LastStatus, record.LastNormVersion, record.LastTextHash = window, status, "1", [32]byte{}
+	}
+}
+
+func TestLastTextAfterALongUnavailableHistory(cur realm, t *testing.T) {
+	defer setupReceipts(cur, t, "page")()
+	appendUnavailable(300)
+	if _, ok := LastText(receiptCaptureID); ok {
+		t.Fatal("a capture that never had text has a text")
+	}
+
+	defer setupReceipts(cur, t, "page")()
+	setCaptureTime(t, availableWindow)
+	SubmitReceipt(cross(cur), receiptCaptureID, availableWindow, 1, "1", availableHash(), availableText, bundle(t, availableBlocks()[:3]))
+	appendUnavailable(300)
+	said, ok := LastText(receiptCaptureID)
+	if !ok || said.WindowStart != availableWindow || said.Text != availableText {
+		t.Fatalf("LastText: %+v, %v", said, ok)
+	}
+	if latest, _ := Content(receiptCaptureID); latest.Status != receipt.AccountUnavailable {
+		t.Fatalf("latest status %d, want account unavailable", latest.Status)
+	}
+}

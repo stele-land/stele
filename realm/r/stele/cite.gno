@@ -22,19 +22,11 @@ func Content(captureID uint64) (receipt.Receipt, bool) {
 // even if a later receipt says it was deleted. false means no text was ever
 // certified for the capture.
 func LastText(captureID uint64) (receipt.Receipt, bool) {
-	tree := captureReceipts(captureID, false)
-	if tree == nil {
+	record, ok := captures.Get(captureKey(captureID)).(*CaptureRecord)
+	if !ok {
 		return receipt.Receipt{}, false
 	}
-	var window int64
-	tree.ReverseIterate("", "", func(_ string, value any) bool {
-		if r := value.(*Receipt); r.Status == statusAvailable {
-			window = r.WindowStart
-			return true
-		}
-		return false
-	})
-	return ReceiptAt(captureID, window) // no receipt has window 0
+	return ReceiptAt(captureID, record.LastTextWindow) // no receipt has window 0
 }
 
 // ReceiptAt returns the certified receipt of one capture window. false means
