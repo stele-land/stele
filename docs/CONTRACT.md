@@ -73,7 +73,8 @@ WithdrawWitnessBond(cur realm, pubkey [32]byte)
 // id, or the existing one if the post is already tracked.
 TrackPost(cur realm, listID uint64, pubkey [32]byte, url string) uint64
 
-// The aggregated receipt, submitted by a single witness.
+// The aggregated receipt, submitted by a single witness. Direct wallet call
+// with no -send; any wallet may submit, the attestations are the authority.
 SubmitReceipt(cur realm, captureID uint64, windowStart int64,
     status uint8, normVersion string, textHash [32]byte, text string,
     attestations []byte)
@@ -290,13 +291,20 @@ accepts a receipt only if:
 
 - `windowStart` is the window of the current block time or the one before it:
   `0 <= blockTime - windowStart < 2 × window`;
-- `windowStart` is later than the last certified receipt of the same capture.
+- `windowStart` is later than the last certified receipt of the same capture;
+- `windowStart` is not before the capture's `startWindow`.
 
 So receipts of a capture are strictly ordered, and a witness cannot backdate one.
 
 **When to submit.** Witnesses submit the first receipt of a capture, then a new
 receipt only when the state differs from the last certified one: another
-`status`, another `textHash`, or another `normVersion`.
+`status`, another `textHash`, or another `normVersion`. The realm enforces it:
+a `once` capture accepts a single receipt, and any other capture rejects a
+receipt that does not change its state.
+
+**Fields.** `status` is 1, 2 or 3. `textHash` is non-zero for status 1 and all
+zeros otherwise. `normVersion` is valid UTF-8, at most 64 bytes, and is not
+empty, not `-`, and has no whitespace or control characters.
 
 **Changes.** When a certified receipt follows another one with the same
 `normVersion`, the realm emits `ContentChanged`:
@@ -331,6 +339,9 @@ what they fetch against `textHash`, so any gateway will do.
 | `ReceiptCertified` | `id`, `windowStart`, `status`, `textHash`, `witnesses` |
 | `ContentChanged` | `listID`, `url`, `kind` (`deleted` or `modified`), `receiptID` |
 | `WitnessSlashed` | `pubkey`, `captureID` |
+
+In `ReceiptCertified`, `textHash` is hex and `witnesses` lists the hex public
+keys of the attestations, comma-separated, in bundle order.
 
 Events are for indexers and the web front end. Witnesses do not depend on them:
 they read `Captures` (see above).
