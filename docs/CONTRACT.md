@@ -286,6 +286,28 @@ capture polling still run. Dry-run does not sign a wallet transaction or
 broadcast it. X observations that need another post as a probe are skipped
 when no probe is available.
 
+The image `ghcr.io/stele-land/stele-witness` runs the same commands for
+`linux/amd64` and `linux/arm64`. Keep the key and its journal in a volume
+mounted at `/data`, and listen on all interfaces inside the container:
+
+```sh
+docker run --rm -v stele-witness:/data ghcr.io/stele-land/stele-witness \
+  keygen -key /data/witness.key
+docker run -d --name stele-witness -v stele-witness:/data -p 8081:8080 \
+  --add-host=host.docker.internal:host-gateway \
+  ghcr.io/stele-land/stele-witness run --dry-run -key /data/witness.key \
+  -chain dev -realm gno.land/r/stele/stele -rpc http://host.docker.internal:26657 \
+  -listen 0.0.0.0:8080 -peers http://peer-a:8080,http://peer-b:8080 \
+  -committee "$KEY1,$KEY2,$KEY3"
+```
+
+`--add-host` lets the container reach a chain on the host under Linux too,
+where the chain must listen on more than `127.0.0.1`; Docker Desktop already
+provides that name. The image runs as uid 65532 and holds only the binary and
+CA certificates. A named volume starts owned by that user; a host directory
+must be writable by it. Every push to `main` that touches `witness/`
+publishes `latest` and a `sha-` tag; a `v*` tag publishes its version.
+
 Page capture requests connect only to public IP addresses, including after
 redirects. Each poll processes up to four captures concurrently and queues
 captures with the earliest expiring receipt windows first.
