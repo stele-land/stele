@@ -73,11 +73,17 @@ WithdrawWitnessBond(cur realm, pubkey [32]byte)
 // id, or the existing one if the post is already tracked.
 TrackPost(cur realm, listID uint64, pubkey [32]byte, url string) uint64
 
-// The aggregated receipt, submitted by a single witness.
+// The aggregated receipt, submitted by a single witness. Direct wallet call
+// with no -send; any wallet may submit, the attestations are the authority.
 SubmitReceipt(cur realm, captureID uint64, windowStart int64,
     status uint8, normVersion string, textHash [32]byte, text string,
     attestations []byte)
 // attestations: k to n blocks of 96 bytes = public key (32) || signature (64)
+
+// Stores the text of a certified available receipt submitted without it.
+// Direct wallet call with no -send; any wallet may call it. The text must be
+// at most the max on-chain text size and hash to the certified textHash.
+AddReceiptText(cur realm, captureID uint64, windowStart int64, text string)
 
 // A dissenting witness records what it saw.
 SubmitAttestation(cur realm, captureID uint64, windowStart int64,
@@ -240,8 +246,9 @@ signature and active committee membership before counting a distinct key
 toward quorum. A missing or unreachable peer can be retried while the window
 is open.
 
-While the realm has no `SubmitReceipt` entry point, run a witness in dry-run
-mode against an RPC that exposes `Captures`:
+To test witness polling and quorum collection without broadcasting a
+transaction, run a witness in dry-run mode against an RPC that exposes
+`Captures`:
 
 ```sh
 stele-witness run --dry-run -key witness.key -chain dev \
@@ -290,13 +297,20 @@ accepts a receipt only if:
 
 - `windowStart` is the window of the current block time or the one before it:
   `0 <= blockTime - windowStart < 2 × window`;
-- `windowStart` is later than the last certified receipt of the same capture.
+- `windowStart` is later than the last certified receipt of the same capture;
+- `windowStart` is not before the capture's `startWindow`.
 
 So receipts of a capture are strictly ordered, and a witness cannot backdate one.
 
 **When to submit.** Witnesses submit the first receipt of a capture, then a new
 receipt only when the state differs from the last certified one: another
-`status`, another `textHash`, or another `normVersion`.
+`status`, another `textHash`, or another `normVersion`. The realm enforces it:
+a `once` capture accepts a single receipt, and any other capture rejects a
+receipt that does not change its state.
+
+**Fields.** `status` is 1, 2 or 3. `textHash` is non-zero for status 1 and all
+zeros otherwise. `normVersion` is valid UTF-8, at most 64 bytes, and is not
+empty, not `-`, and has no whitespace or control characters.
 
 **Changes.** When a certified receipt follows another one with the same
 `normVersion`, the realm emits `ContentChanged`:
@@ -310,8 +324,9 @@ unavailable is recorded but never reported as a deletion.
 
 **Text.** The text is stored on chain only when `text` is the whole normalized
 text, at most the max on-chain text size, and `sha256(text) == textHash`.
-Otherwise `text` must be empty and only the hash is stored. The full text is
-then on IPFS as a single raw block (CIDv1, codec `raw` 0x55, sha2-256). Its CID
+Otherwise `text` must be empty and only the hash is stored. If a short text
+was left out, `AddReceiptText` can store it later against the certified hash.
+The full text is then on IPFS as a single raw block (CIDv1, codec `raw` 0x55, sha2-256). Its CID
 derives from the hash:
 
 ```
@@ -331,6 +346,9 @@ what they fetch against `textHash`, so any gateway will do.
 | `ReceiptCertified` | `id`, `windowStart`, `status`, `textHash`, `witnesses` |
 | `ContentChanged` | `listID`, `url`, `kind` (`deleted` or `modified`), `receiptID` |
 | `WitnessSlashed` | `pubkey`, `captureID` |
+
+In `ReceiptCertified`, `textHash` is hex and `witnesses` lists the hex public
+keys of the attestations, comma-separated, in bundle order.
 
 Events are for indexers and the web front end. Witnesses do not depend on them:
 they read `Captures` (see above).
