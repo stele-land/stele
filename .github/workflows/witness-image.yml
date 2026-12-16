@@ -1,0 +1,62 @@
+name: Witness image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - "witness/**"
+      - ".github/workflows/witness-image.yml"
+  pull_request:
+    paths:
+      - "witness/**"
+      - ".github/workflows/witness-image.yml"
+  workflow_dispatch:
+
+env:
+  IMAGE: ghcr.io/stele-land/stele-witness
+
+jobs:
+  image:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        env:
+          # GHCR reads the description of a multi-platform image from its index.
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=short
+          labels: |
+            org.opencontainers.image.title=stele-witness
+            org.opencontainers.image.description=Stele witness: certifies what a page or post said, with a quorum of independent witnesses.
+          annotations: |
+            org.opencontainers.image.title=stele-witness
+            org.opencontainers.image.description=Stele witness: certifies what a page or post said, with a quorum of independent witnesses.
+      - uses: docker/build-push-action@v7
+        with:
+          context: witness
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

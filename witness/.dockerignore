@@ -1,0 +1,8 @@
+# Only sources go into the build, never keys, proofs or journals.
+*
+!go.mod
+!go.sum
+!**/*.go
+!normalize/VERSION
+!normalize/declarations/*.json
+**/*_test.go
