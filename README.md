@@ -89,10 +89,14 @@ and its volumes.
 `w1` through `w5` fetch the requested path and query from `fixtures:8095`.
 Set the response through `http://localhost:8095/_fixtures` before requesting
 a capture. The witnesses exchange signatures over the Compose network and
-print the prepared calls as JSON in dry-run mode. Each container keeps its
-own journal until it is removed.
+print the prepared calls as JSON in dry-run mode. Each witness keeps its journal in a separate
+named volume across container recreations. Use `make down` before starting a
+fresh chain to reset the journals along with the chain.
 
 `w-cheat` deliberately signs conflicting text with the key of `w5`. It has
 a separate journal and no extra committee seat. Its signed block is available
-at `http://w-cheat:8080/attestations/<digest>` inside Compose. These keys and
+at `http://w-cheat:8080/attestations/<digest>` inside Compose. When a certified receipt
+includes the same key on a different version, the witness prints a
+`ReportEquivocation` call with both signatures. Other disagreements produce
+`SubmitAttestation`. These keys and
 the local witness image are for disposable tests only.
