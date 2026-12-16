@@ -40,12 +40,16 @@ func TestFirstReceipt(t *testing.T) {
 	p := planner()
 	c := chain.Capture{ID: 1, Kind: "once", StartWindow: 6000}
 	for now, want := range map[int64]int64{
-		5999:        0,
-		6000:        6000,
-		6000 + 599:  6000,
-		6000 + 600:  0,
-		6000 + 3600: 9600,
-		6000 + 3900: 9600,
+		5999:                 0,
+		6000:                 6000,
+		6000 + 599:           6000,
+		6000 + 600:           0,
+		6000 + 3600:          9600,
+		6000 + 3900:          9600,
+		6000 + 23*3600:       6000 + 23*3600,
+		6000 + 23*3600 + 599: 6000 + 23*3600,
+		6000 + 24*3600:       0,
+		6000 + 30*3600 + 100: 0,
 	} {
 		if got := due(t, p, c, now); got != want {
 			t.Errorf("now %d: window %d, want %d", now, got, want)
@@ -64,6 +68,14 @@ func TestFirstReceipt(t *testing.T) {
 	}
 	if got := due(t, p, certified(c, 6000, Available, hashA), 9700); got != 0 {
 		t.Errorf("once capture checked again after its receipt")
+	}
+}
+
+func TestWatchlistFirstReceiptHasNoDeadline(t *testing.T) {
+	p := planner()
+	c := chain.Capture{ID: 2, Kind: "page", EveryMinutes: 60, StartWindow: 6000}
+	if got := due(t, p, c, 6000+30*3600+100); got != 6000+30*3600 {
+		t.Errorf("page first receipt after a day: window %d, want %d", got, 6000+30*3600)
 	}
 }
 

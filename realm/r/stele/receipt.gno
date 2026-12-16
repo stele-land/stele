@@ -96,6 +96,7 @@ func SubmitReceipt(cur realm, captureID uint64, windowStart int64,
 		"textHash", hex.EncodeToString(textHash[:]),
 		"witnesses", attestationKeys(attestations),
 	)
+	payWitnesses(cur, record, attestations)
 }
 
 // AddReceiptText stores the text of a certified available receipt that was
@@ -194,6 +195,9 @@ func validateReceiptWindow(record *CaptureRecord, windowStart, now int64) {
 	}
 	if windowStart < record.StartWindow || windowStart <= record.LastWindow {
 		panic("windowStart is before the capture or its last receipt")
+	}
+	if record.Kind == "once" && record.LastWindow == 0 && windowStart >= record.StartWindow+captureDeadline {
+		panic("capture expired without a certified receipt")
 	}
 }
 
