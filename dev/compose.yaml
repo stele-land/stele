@@ -70,26 +70,44 @@ services:
   w1:
     <<: *witness
     command: [w1]
+    volumes:
+      - w1-data:/data
 
   w2:
     <<: *witness
     command: [w2]
+    volumes:
+      - w2-data:/data
 
   w3:
     <<: *witness
     command: [w3]
+    volumes:
+      - w3-data:/data
 
   w4:
     <<: *witness
     command: [w4]
+    volumes:
+      - w4-data:/data
 
   w5:
     <<: *witness
     command: [w5]
+    volumes:
+      - w5-data:/data
 
   w-cheat:
     <<: *witness
     command: [w-cheat]
+    volumes:
+      - w-cheat-data:/data
 
 volumes:
   genesis:
+  w1-data:
+  w2-data:
+  w3-data:
+  w4-data:
+  w5-data:
+  w-cheat-data:
