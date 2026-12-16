@@ -51,6 +51,36 @@ func (j *Journal) path(captureID uint64, window int64) string {
 	return filepath.Join(j.dir, fmt.Sprintf("%d-%d.json", captureID, window))
 }
 
+// dissentPath marks a window this key already dissented on.
+func (j *Journal) dissentPath(captureID uint64, window int64) string {
+	return filepath.Join(j.dir, fmt.Sprintf("%d-%d.dissent", captureID, window))
+}
+
+func (j *Journal) dissented(captureID uint64, window int64) (bool, error) {
+	_, err := os.Stat(j.dissentPath(captureID, window))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// markDissented survives restarts, so a dissent is sent once per window.
+func (j *Journal) markDissented(captureID uint64, window int64) error {
+	unlock, err := j.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	file, err := os.OpenFile(j.dissentPath(captureID, window), os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	return syncDirectory(j.dir)
+}
+
 func (j *Journal) load(captureID uint64, window int64) (signed, bool, error) {
 	raw, err := os.ReadFile(j.path(captureID, window))
 	if errors.Is(err, os.ErrNotExist) {
@@ -107,12 +137,16 @@ func (j *Journal) Prune(cutoff int64) error {
 		return err
 	}
 	for _, entry := range entries {
-		base, jsonFile := strings.CutSuffix(entry.Name(), ".json")
+		base, known := strings.CutSuffix(entry.Name(), ".json")
+		if !known {
+			base, known = strings.CutSuffix(entry.Name(), ".dissent")
+		}
 		capture, window, separated := strings.Cut(base, "-")
 		id, idErr := strconv.ParseUint(capture, 10, 64)
 		start, startErr := strconv.ParseInt(window, 10, 64)
-		if !entry.Type().IsRegular() || !jsonFile || !separated || idErr != nil || startErr != nil ||
-			entry.Name() != filepath.Base(j.path(id, start)) || start <= 0 || start > cutoff {
+		if !entry.Type().IsRegular() || !known || !separated || idErr != nil || startErr != nil ||
+			(entry.Name() != filepath.Base(j.path(id, start)) && entry.Name() != filepath.Base(j.dissentPath(id, start))) ||
+			start <= 0 || start > cutoff {
 			continue
 		}
 		if err := os.Remove(filepath.Join(j.dir, entry.Name())); err != nil {

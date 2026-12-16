@@ -34,3 +34,38 @@ func TestPrepareReceiptCall(t *testing.T) {
 		}
 	}
 }
+
+func TestPrepareAttestationCall(t *testing.T) {
+	const pkg = "gno.land/r/stele/stele"
+	receipt := attest.NewReceipt(42, 600, StatusAvailable, "1", "seen")
+	var block [attest.AttestationSize]byte
+	block[0], block[95] = 1, 2
+	call, err := PrepareAttestationCall(pkg, receipt, block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"42", "600", "1", "1",
+		base64.StdEncoding.EncodeToString(receipt.TextHash[:]),
+		base64.StdEncoding.EncodeToString(block[:])}
+	if call.PkgPath != pkg || call.Func != "SubmitAttestation" || !slices.Equal(call.Args, want) {
+		t.Fatalf("unexpected call: %+v", call)
+	}
+	deleted := attest.NewReceipt(42, 600, StatusDeleted, "1", "")
+	if _, err := PrepareAttestationCall(pkg, deleted, block); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []attest.Receipt{
+		{CaptureID: 42, WindowStart: 600, Status: StatusAvailable, NormVersion: "1"},
+		{CaptureID: 42, WindowStart: 600, Status: StatusDeleted, NormVersion: "1", TextHash: receipt.TextHash},
+		{CaptureID: 0, WindowStart: 600, Status: StatusDeleted, NormVersion: "1"},
+		{CaptureID: 42, WindowStart: 0, Status: StatusDeleted, NormVersion: "1"},
+		{CaptureID: 42, WindowStart: 600, Status: 4, NormVersion: "1"},
+	} {
+		if _, err := PrepareAttestationCall(pkg, bad, block); err == nil {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
+	if _, err := PrepareAttestationCall("", receipt, block); err == nil {
+		t.Fatal("accepted an empty realm path")
+	}
+}

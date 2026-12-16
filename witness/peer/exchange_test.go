@@ -68,6 +68,10 @@ func TestRunnerCollectsQuorumOverHTTP(t *testing.T) {
 			called = call.Func == "SubmitReceipt"
 			return err
 		},
+		Dissent: func(context.Context, attest.Receipt, [attest.AttestationSize]byte) error {
+			t.Fatal("dissented without a certified receipt")
+			return nil
+		},
 	}
 	if err := runner.Run(t.Context(), chain.Capture{ID: 42, StartWindow: 600}, 600); err != nil {
 		t.Fatal(err)

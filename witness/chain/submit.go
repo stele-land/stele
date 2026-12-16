@@ -50,3 +50,25 @@ func PrepareReceiptCall(pkgPath string, receipt attest.Receipt, text string, bun
 		},
 	}, nil
 }
+
+// PrepareAttestationCall builds a SubmitAttestation call for a dissent: the
+// local block of a window whose certified receipt differs from it.
+func PrepareAttestationCall(pkgPath string, receipt attest.Receipt, block [attest.AttestationSize]byte) (ReceiptCall, error) {
+	if pkgPath == "" || receipt.CaptureID == 0 || receipt.WindowStart <= 0 ||
+		receipt.Status < StatusAvailable || receipt.Status > StatusAccountUnavailable ||
+		(receipt.Status == StatusAvailable) == (receipt.TextHash == [32]byte{}) {
+		return ReceiptCall{}, fmt.Errorf("invalid attestation call arguments")
+	}
+	return ReceiptCall{
+		PkgPath: pkgPath,
+		Func:    "SubmitAttestation",
+		Args: []string{
+			strconv.FormatUint(receipt.CaptureID, 10),
+			strconv.FormatInt(receipt.WindowStart, 10),
+			strconv.FormatUint(uint64(receipt.Status), 10),
+			receipt.NormVersion,
+			base64.StdEncoding.EncodeToString(receipt.TextHash[:]),
+			base64.StdEncoding.EncodeToString(block[:]),
+		},
+	}, nil
+}

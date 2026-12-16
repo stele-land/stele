@@ -43,6 +43,11 @@ func (r *Runner) RunBatch(ctx context.Context, captures []chain.Capture, workers
 		if due {
 			earliest = check.Window
 		}
+		if _, dissent, err := r.dissentDue(capture); err != nil || dissent {
+			if earliest == 0 || capture.LastWindow < earliest {
+				earliest = capture.LastWindow
+			}
+		}
 		for _, window := range []int64{current - r.Planner.Window, current} {
 			if window <= max(capture.LastWindow, r.completed[capture.ID]) || (earliest != 0 && window >= earliest) {
 				continue
