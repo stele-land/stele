@@ -87,7 +87,7 @@ func renderCapture(id uint64) string {
 	b.WriteString("**First window:** " + windowTime(record.StartWindow) + "\n\n")
 
 	b.WriteString("## What it said\n\n")
-	b.WriteString(renderLastText(list))
+	b.WriteString(renderLastText(id, record))
 
 	b.WriteString("## History\n\n")
 	if len(list) == 0 {
@@ -106,23 +106,21 @@ func renderCapture(id uint64) string {
 	return b.String()
 }
 
-// renderLastText shows the latest certified text, even after a deletion.
-func renderLastText(list []*Receipt) string {
-	for i := len(list) - 1; i >= 0; i-- {
-		r := list[i]
-		if r.Status != statusAvailable {
-			continue
-		}
-		intro := ""
-		if i != len(list)-1 {
-			intro = "Last certified text, before " + goneReason(list[len(list)-1].Status) + ":\n\n"
-		}
-		if r.TextOnChain {
-			return intro + quoteText(r.Text) + "\n"
-		}
-		return intro + "The text is on IPFS: `" + textCID(r.TextHash) + "`\n\n"
+// renderLastText shows the latest certified text, even after a deletion and
+// beyond the receipts shown in the history.
+func renderLastText(id uint64, record *CaptureRecord) string {
+	if record.LastTextWindow == 0 {
+		return "No text certified yet.\n\n"
 	}
-	return "No text certified yet.\n\n"
+	r := getReceipt(id, record.LastTextWindow)
+	intro := ""
+	if record.LastWindow != record.LastTextWindow {
+		intro = "Last certified text, before " + goneReason(record.LastStatus) + ":\n\n"
+	}
+	if r.TextOnChain {
+		return intro + quoteText(r.Text) + "\n"
+	}
+	return intro + "The text is on IPFS: `" + textCID(r.TextHash) + "`\n\n"
 }
 
 func renderReceipt(r *Receipt) string {

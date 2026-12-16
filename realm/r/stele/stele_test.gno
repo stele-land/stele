@@ -76,7 +76,7 @@ func TestRenderTextOnIPFS(cur realm, t *testing.T) {
 	SubmitReceipt(cross(cur), receiptCaptureID, availableWindow, 1, "1", availableHash(), "", bundle(t, availableBlocks()[:3]))
 	page := Render("receipt/42")
 	cid := "bafkreibp6ujlnqzbetcb3stvqag7hmnsf3m255hyeu6yoayoumxfiw3veq"
-	if !strings.Contains(page, "The text is on IPFS: `"+cid+"`") || !strings.Contains(page, "text on IPFS as `"+cid+"`") {
+	if !strings.Contains(page, "## What it said\n\nThe text is on IPFS: `"+cid+"`") || !strings.Contains(page, "text on IPFS as `"+cid+"`") {
 		t.Fatalf("IPFS text:\n%s", page)
 	}
 }
@@ -99,6 +99,7 @@ func TestRenderEscapesUserContent(cur realm, t *testing.T) {
 		Attestations: bundle(t, availableBlocks()[:1]),
 	})
 	record.LastWindow, record.LastStatus, record.LastNormVersion, record.LastTextHash = availableWindow, 1, "1", hash
+	record.LastTextWindow = availableWindow
 
 	if page := Render("receipt/42"); !strings.Contains(page, "> \\# Title  \n> \\<img src=x onerror=alert\\(1\\)\\>  \n> \\[click\\]\\(javascript:alert\\(1\\)\\)  \n> Heading?  \n> \\===  \n> \\| a \\| b \\|  \n> \\| \\-\\-\\- \\| \\-\\-\\- \\|  \n") {
 		t.Fatalf("captured text is not quoted literally:\n%s", page)
@@ -119,12 +120,32 @@ func sha256Sum(text string) [32]byte {
 	return sha256.Sum256([]byte(text))
 }
 
-func TestRenderTextAfterAccountLoss(t *testing.T) {
-	list := []*Receipt{
-		{Status: 1, Text: "Hello.", TextOnChain: true},
-		{Status: 3},
+func TestRenderTextAfterAccountLoss(cur realm, t *testing.T) {
+	defer setupReceipts(cur, t, "page")()
+	setCaptureTime(t, availableWindow)
+	SubmitReceipt(cross(cur), receiptCaptureID, availableWindow, 1, "1", availableHash(), availableText, bundle(t, availableBlocks()[:3]))
+	appendUnavailable(2)
+	page := Render("receipt/42")
+	if !strings.Contains(page, "Last certified text, before the account became unavailable:\n\n> Nous ne relèverons pas la TVA en 2027\\.") {
+		t.Fatalf("page:\n%s", page)
 	}
-	if got := renderLastText(list); !strings.HasPrefix(got, "Last certified text, before the account became unavailable:\n\n> Hello\\.") {
-		t.Fatalf("got %q", got)
+}
+
+func TestRenderTextOlderThanTheShownHistory(cur realm, t *testing.T) {
+	defer setupReceipts(cur, t, "page")()
+	setCaptureTime(t, availableWindow)
+	SubmitReceipt(cross(cur), receiptCaptureID, availableWindow, 1, "1", availableHash(), availableText, bundle(t, availableBlocks()[:3]))
+	appendUnavailable(renderReceipts)
+	page := Render("receipt/42")
+	for _, want := range []string{
+		"Only the latest 50 receipts are shown.",
+		"Last certified text, before the account became unavailable:\n\n> Nous ne relèverons pas la TVA en 2027\\.",
+	} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("page lacks %q:\n%s", want, page)
+		}
+	}
+	if strings.Contains(page, "· Available") || strings.Contains(page, "No text certified yet.") {
+		t.Fatalf("the available receipt is not the 51st:\n%s", page)
 	}
 }
