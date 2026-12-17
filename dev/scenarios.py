@@ -443,6 +443,9 @@ def check_change(events, kind, list_id, capture_id, window, previous):
           f"ContentChanged: {changed}")
     line = qstring(f"Changes({int(changed['changeID']) - 1}, 1)").split(" ")
     check(line[1:6] == fields, f"Changes does not list the change: {line}")
+    feed = qstring('Render("changes")').replace("\\", "")
+    check(f"[capture #{capture_id}]" in feed and f"## {kind.capitalize()} · " in feed,
+          "the gnoweb feed does not show the change")
 
 
 def modified(wallet, schedule):

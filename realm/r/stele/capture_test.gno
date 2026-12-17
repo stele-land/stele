@@ -10,10 +10,11 @@ import (
 )
 
 // resetCaptures empties the capture tree and returns a function that restores it.
+// resetCaptures empties the captures and the changes between their receipts.
 func resetCaptures() func() {
-	old := captures
-	captures = avl.NewTree()
-	return func() { captures = old }
+	oldCaptures, oldChanges := captures, changes
+	captures, changes = avl.NewTree(), avl.NewTree()
+	return func() { captures, changes = oldCaptures, oldChanges }
 }
 
 func setCaptureTime(t *testing.T, unix int64) {

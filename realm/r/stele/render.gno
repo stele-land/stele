@@ -25,8 +25,9 @@ func init() {
 	selfPath = unsafe.CurrentRealm().PkgPath()
 }
 
-// Render shows the home page and one page per capture, at "receipt/<id>",
-// the paths the website links to.
+// Render shows the home page, one page per capture at "receipt/<id>", and
+// the feed of deleted and modified pages at "changes", the paths the website
+// links to.
 func Render(path string) string {
 	if i := strings.IndexByte(path, '?'); i >= 0 {
 		path = path[:i]
@@ -34,6 +35,14 @@ func Render(path string) string {
 	path = strings.Trim(path, "/")
 	if path == "" {
 		return renderHome()
+	}
+	if path == "changes" {
+		return renderChanges(0)
+	}
+	if raw, ok := strings.CutPrefix(path, "changes/"); ok {
+		if before, err := strconv.ParseUint(raw, 10, 64); err == nil && before > 0 {
+			return renderChanges(before)
+		}
 	}
 	if raw, ok := strings.CutPrefix(path, "receipt/"); ok {
 		if id, err := strconv.ParseUint(raw, 10, 64); err == nil {
@@ -51,6 +60,7 @@ func renderHome() string {
 		", what a web page or an X post said. The receipt stays here after the author deletes or rewrites it.\n\n")
 	b.WriteString(demoNote)
 	b.WriteString("Active witnesses: " + strconv.Itoa(activeWitnessCount) + " of " + strconv.Itoa(quorumN) + ".\n\n")
+	b.WriteString(renderLatestChanges())
 	b.WriteString("## Latest captures\n\n")
 	if captures.Size() == 0 {
 		b.WriteString("No capture yet.\n")

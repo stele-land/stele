@@ -74,8 +74,8 @@ func setupReceipts(cur realm, t *testing.T, kind string) func() {
 	if cur.PkgPath() != registrationRealm {
 		t.Skip("receipt signatures are bound to " + registrationRealm)
 	}
-	oldCaptures, oldReceipts := captures, receipts
-	captures, receipts = avl.NewTree(), avl.NewTree()
+	oldCaptures, oldReceipts, oldChanges := captures, receipts, changes
+	captures, receipts, changes = avl.NewTree(), avl.NewTree(), avl.NewTree()
 	captures.Set(captureKey(receiptCaptureID), &CaptureRecord{
 		ID: receiptCaptureID, Kind: kind, URL: "https://example.com/tva", StartWindow: availableWindow,
 	})
@@ -94,7 +94,7 @@ func setupReceipts(cur realm, t *testing.T, kind string) func() {
 	testing.SetOriginCaller(witnessOwner)
 	testing.SetOriginSend(nil)
 	return func() {
-		captures, receipts = oldCaptures, oldReceipts
+		captures, receipts, changes = oldCaptures, oldReceipts, oldChanges
 		for _, key := range keys {
 			delete(witnesses, key)
 		}
