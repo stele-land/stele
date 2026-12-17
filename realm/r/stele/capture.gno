@@ -37,7 +37,8 @@ type CaptureRecord struct {
 	EveryMinutes int
 	StartWindow  int64
 	Requester    address
-	Escrow       int64 // ugnot held by the realm until the capture is settled.
+	Escrow       int64  // ugnot held by the realm until the capture is settled.
+	ListID       uint64 // The watchlist of a page or post capture, zero for once.
 
 	LastWindow      int64 // Zero before the first certified receipt.
 	LastStatus      uint8

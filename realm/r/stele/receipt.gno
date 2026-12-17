@@ -99,6 +99,7 @@ func SubmitReceipt(cur realm, captureID uint64, windowStart int64,
 		"textHash", hex.EncodeToString(textHash[:]),
 		"witnesses", attestationKeys(attestations),
 	)
+	payFromPot(record)
 	payWitnesses(cur, record, attestations)
 }
 

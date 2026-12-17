@@ -37,13 +37,17 @@ Capture(cur realm, url string) uint64
 // its requester. Direct wallet call with no -send; any wallet may call it.
 RefundCapture(cur realm, captureID uint64)
 
-// Creates a watchlist. everyMinutes >= 60 and a multiple of 5.
+// Creates a watchlist and opens a page capture for each page target.
+// everyMinutes is a multiple of 5 from 60 to 10080 (one week).
+// -send ugnot = the first pot, at least the minimum capture price per target.
 CreateWatchlist(cur realm, name string, targets string, everyMinutes int) uint64
 // targets: one per line, a page URL or an X account (https://x.com/<handle>)
 // (string slices cannot be passed as call arguments)
 
-// -send ugnot = funds the watchlist pot.
+// -send ugnot = funds the watchlist pot. Any wallet may fund any watchlist.
 Fund(cur realm, listID uint64)
+// Read only. A copy of a watchlist. false means it does not exist.
+GetWatchlist(listID uint64) (Watchlist, bool)
 ```
 
 Required guard in these three functions, always as a pair:
@@ -346,16 +350,26 @@ accepts a receipt only if:
 So receipts of a capture are strictly ordered, and a witness cannot backdate one.
 
 **Escrow.** The first receipt of a `once` capture must have a `windowStart`
-before `startWindow` + 24 h. Watchlist captures have no deadline. When the
-first receipt of a capture with an escrow is certified, the realm splits the
+before `startWindow` + 24 h. Watchlist captures have no deadline. When a
+receipt of a capture with an escrow is certified, the realm splits the
 escrow equally between the witnesses whose attestations are in the receipt and
 sends each share to the wallet that registered the witness. The first witness
-of the bundle also gets the remainder of the division. Later receipts pay
-nothing.
+of the bundle also gets the remainder of the division. A `once` capture is paid
+by its first and only receipt; a watchlist capture is paid from the pot of its
+list (see **Watchlist pot**).
 
 A `once` capture with no receipt by then has failed. Once every window before the
 deadline is closed, at `startWindow` + 24 h + 600 s, `RefundCapture` sends the
 whole escrow back to the wallet that requested the capture.
+
+**Watchlist pot.** A watchlist has a name of 1 to 64 bytes and 1 to 20
+targets, one per line: a page URL, or an X account as `https://x.com/<handle>`.
+Other `x.com` and `twitter.com` URLs are refused, since posts are tracked with
+`TrackPost`. Every page capture of the list starts at the first window after
+its creation. Each certified receipt of a capture of the list moves the minimum
+capture price from the pot to the capture escrow, which pays the signers as
+above, while the pot holds that much. The pot cannot be withdrawn: it only pays
+witnesses.
 
 **When to submit.** Witnesses submit the first receipt of a capture, then a new
 receipt only when the state differs from the last certified one: another
@@ -467,6 +481,8 @@ signatures itself with `gno.land/p/stele/attest`.
 | `CaptureRequested` | `id`, `url`, `windowStart` |
 | `ReceiptCertified` | `id`, `windowStart`, `status`, `textHash`, `witnesses` |
 | `DissentRecorded` | `id`, `windowStart`, `status`, `textHash`, `witness` |
+| `WatchlistCreated` | `listID`, `pages`, `accounts`, `everyMinutes`, `pot` |
+| `WatchlistFunded` | `listID`, `amount`, `funder` |
 | `ContentChanged` | `listID`, `url`, `kind` (`deleted` or `modified`), `receiptID` |
 | `WitnessSlashed` | `pubkey`, `captureID`, `windowStart`, `bond` |
 | `EscrowPaid` | `id`, `amount` |
