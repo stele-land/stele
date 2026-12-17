@@ -385,17 +385,18 @@ def next_list_check(window, every_minutes):
 
 
 def watched_page(wallet, schedule, name, first, then, label):
-    """A watchlist page certified once, then changed before its next check."""
+    """A watchlist page certified once, then changed before a later check."""
     check(qint("activeWitnessCount") >= 3, "fewer than 3 active witnesses: restart with make down && make up")
     path, url = page(name)
     set_fixture(path, article(label, first))
     now = block_time()
     # The list starts in the first window at or after the block that includes
-    # CreateWatchlist, which can be the window after this one. Keep the
-    # witnesses for the later of the two, then schedule from the window the
-    # realm returns. A deletion is confirmed 600 s after it is seen, and
-    # signed in the window after.
-    latest = next_list_check((now // WINDOW + 2) * WINDOW, LIST_MINUTES)
+    # CreateWatchlist, which can be the window after this one. Its first
+    # receipt can be certified until 600 s after that window starts, and the
+    # page changes only then. Keep the witnesses for the latest check that
+    # can follow, then schedule from the window the realm returns. A deletion
+    # is confirmed 600 s after it is seen, and signed in the window after.
+    latest = next_list_check((now // WINDOW + 2) * WINDOW + 600, LIST_MINUTES)
     guess = schedule.reserve(time.time(), time.time() + (latest - now) + 1260, 3)
     events, data = wallet.call("CreateWatchlist", [f"Scenario {name}", url, LIST_MINUTES],
                                f"{CAPTURE_PRICE}ugnot")
@@ -403,18 +404,36 @@ def watched_page(wallet, schedule, name, first, then, label):
     capture_id = int(event(events, "CaptureRequested")["id"])
     window = int(event(events, "CaptureRequested")["windowStart"])
     check(window % WINDOW == 0 and window >= now, f"the list started in window {window}, before block time {now}")
-    next_check = next_list_check(window, LIST_MINUTES)
-    slot = schedule.reserve(time.time(), time.time() + (next_check - now) + 1260, 3)
+    latest = next_list_check(window + 600, LIST_MINUTES)
+    slot = schedule.reserve(time.time(), time.time() + (latest - now) + 1260, 3)
     schedule.release(guess)
-    wallet.call("Fund", [list_id], f"{2 * CAPTURE_PRICE}ugnot")
+    # A witness can check the page again before the change, in the window
+    # the first receipt lands in, so fund one more receipt than needed.
+    wallet.call("Fund", [list_id], f"{3 * CAPTURE_PRICE}ugnot")
     log(name, f"watchlist {list_id} checks capture {capture_id} every {LIST_MINUTES} minutes, "
-              "funded with 3 receipts")
+              "funded with 4 receipts")
     events, _ = wallet.submit(wait_call(name, "SubmitReceipt", capture_id, window=window, until=window + 600))
     first_receipt = event(events, "ReceiptCertified")
     log(name, f"first receipt certified in window {window}")
     then(path)
+    # Witnesses may have checked the window the change landed in before it,
+    # so the first check that is sure to see it starts after that window.
+    changed = max(time.time(), block_time())
+    next_check = next_list_check(max(window, int(changed) // WINDOW * WINDOW), LIST_MINUTES)
+    exact = schedule.reserve(time.time(), time.time() + (next_check - changed) + 1260, 3)
+    schedule.release(slot)
     log(name, f"changed the page; next check in window {next_check}")
-    return list_id, capture_id, first_receipt, next_check, slot
+    return list_id, capture_id, first_receipt, next_check, exact
+
+
+def receipts_before(capture_id, first, window):
+    """The receipts certified before window. Besides the first one, there can
+    be receipts of the same text from checks made before the change."""
+    rows = [r for r in receipts(capture_id) if int(r["window"]) < int(window)]
+    check(rows and rows[0]["window"] == first["windowStart"], "Receipts misses the first receipt")
+    check(all(r["status"] == "1" and r["hash"] == rows[0]["hash"] for r in rows),
+          "a receipt before the change has another text")
+    return rows
 
 
 def check_change(events, kind, list_id, capture_id, window, previous):
@@ -444,18 +463,20 @@ def modified(wallet, schedule):
     schedule.release(slot)
     second = event(events, "ReceiptCertified")
     check(second["status"] == "1" and second["textHash"] != first["textHash"], "the new receipt has the old text")
-    check_change(events, "modified", list_id, capture_id, second["windowStart"], first["windowStart"])
+    earlier = receipts_before(capture_id, first, second["windowStart"])
+    check_change(events, "modified", list_id, capture_id, second["windowStart"], earlier[-1]["window"])
     event(events, "EscrowPaid")
     rows = receipts(capture_id)
-    check([r["window"] for r in rows] == [first["windowStart"], second["windowStart"]], "Receipts misses a version")
+    check([r["window"] for r in rows] == [r["window"] for r in earlier] + [second["windowStart"]],
+          "Receipts misses a version")
     old = qstring(f"ReceiptText({capture_id}, {first['windowStart']})")
     new = qstring(f"ReceiptText({capture_id}, {second['windowStart']})")
     check(before in old and after in new, "the receipts do not hold the two versions")
     for line in difflib.unified_diff(old.split(". "), new.split(". "), "before", "after", lineterm="", n=0):
         log(name, f"  {line}")
-    pot = qeval(f"GetWatchlist({list_id})")
-    check(f"({CAPTURE_PRICE} int64)" in pot, "the pot did not pay the two receipts")
-    log(name, "modification certified; both versions readable; the pot paid both receipts")
+    pot = re.search(r"\((\d+) int64\)", qeval(f"GetWatchlist({list_id})"))
+    check(pot and int(pot[1]) == (4 - len(rows)) * CAPTURE_PRICE, f"the pot did not pay the {len(rows)} receipts")
+    log(name, f"modification certified; both versions readable; the pot paid the {len(rows)} receipts")
 
 
 def deleted(wallet, schedule):
@@ -469,7 +490,8 @@ def deleted(wallet, schedule):
     schedule.release(slot)
     gone = event(events, "ReceiptCertified")
     check(gone["status"] == "2", "the receipt is not a deletion")
-    check_change(events, "deleted", list_id, capture_id, gone["windowStart"], first["windowStart"])
+    previous = receipts_before(capture_id, first, gone["windowStart"])[-1]["window"]
+    check_change(events, "deleted", list_id, capture_id, gone["windowStart"], previous)
     log(name, f"deletion seen at {check_at} and confirmed in window {check_at + 600}")
     check(capture_line(capture_id)["status"] == "2", "Captures does not show the deletion")
     last_text = qeval(f"LastText({capture_id})")
