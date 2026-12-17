@@ -397,6 +397,15 @@ def watched_page(wallet, schedule, name, first, then, label):
     return list_id, capture_id, first_receipt, next_hour
 
 
+def check_change(events, kind, list_id, capture_id, window, previous):
+    changed = event(events, "ContentChanged")
+    fields = [kind, str(capture_id), window, previous, str(list_id)]
+    check([changed[k] for k in ("kind", "id", "windowStart", "previousWindow", "listID")] == fields,
+          f"ContentChanged: {changed}")
+    line = qstring(f"Changes({int(changed['changeID']) - 1}, 1)").split(" ")
+    check(line[1:6] == fields, f"Changes does not list the change: {line}")
+
+
 def modified(wallet, schedule):
     """4. Modified page: a new receipt, and the diff between the two texts."""
     name = "modified"
@@ -409,6 +418,7 @@ def modified(wallet, schedule):
     events, _ = wallet.submit(call)
     second = event(events, "ReceiptCertified")
     check(second["status"] == "1" and second["textHash"] != first["textHash"], "the new receipt has the old text")
+    check_change(events, "modified", list_id, capture_id, second["windowStart"], first["windowStart"])
     event(events, "EscrowPaid")
     rows = receipts(capture_id)
     check([r["window"] for r in rows] == [first["windowStart"], second["windowStart"]], "Receipts misses a version")
@@ -432,6 +442,7 @@ def deleted(wallet, schedule):
     events, _ = wallet.submit(call)
     gone = event(events, "ReceiptCertified")
     check(gone["status"] == "2", "the receipt is not a deletion")
+    check_change(events, "deleted", list_id, capture_id, gone["windowStart"], first["windowStart"])
     log(name, f"deletion seen at {hour} and confirmed in window {hour + 600}")
     check(capture_line(capture_id)["status"] == "2", "Captures does not show the deletion")
     last_text = qeval(f"LastText({capture_id})")

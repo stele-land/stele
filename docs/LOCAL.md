@@ -68,8 +68,8 @@ curl -X DELETE $F     # remove them all
 | `normal` | The committee certifies a page, and the escrow pays the witnesses who signed. |
 | `two-off` | With `w4` and `w5` stopped, the three left still certify. |
 | `three-off` | With three witnesses stopped there is no receipt, and the escrow stays held for its refund. |
-| `modified` | A watchlist page changes before its next hourly check: a new receipt, and the diff between the two certified texts. |
-| `deleted` | A watchlist page answers `410`: the deletion is certified, and the earlier text stays readable. |
+| `modified` | A watchlist page changes before its next hourly check: a new receipt, a `modified` change in `Changes`, and the diff between the two certified texts. |
+| `deleted` | A watchlist page answers `410`: the deletion is certified and listed in `Changes`, and the earlier text stays readable. |
 | `disagreement` | `w4` and `w5` see another version: the receipt is certified by the others, and their two dissents are recorded and shown. |
 | `cheat` | `w-cheat` signs a second version with `w5`'s key. Once a receipt carries `w5`'s honest signature, the two signatures are reported and `w5` is slashed. |
 | `reverify` | `docs/verify.py` checks a receipt from the chain alone and finds the same text hash. |
