@@ -7,15 +7,8 @@ import (
 	"gno.land/p/nt/avl/v0"
 )
 
-func resetChanges() func() {
-	old := changes
-	changes = avl.NewTree()
-	return func() { changes = old }
-}
-
 func TestRecordChange(t *testing.T) {
 	defer resetCaptures()()
-	defer resetChanges()()
 	page := &CaptureRecord{ID: 9, Kind: "page", URL: "https://example.com/terms", ListID: 3}
 	captures.Set(captureKey(9), page)
 	text := func(b byte) [32]byte { return [32]byte{b} }
@@ -76,7 +69,6 @@ func TestRecordChange(t *testing.T) {
 
 func TestChangesCapsThePage(t *testing.T) {
 	defer resetCaptures()()
-	defer resetChanges()()
 	captures.Set(captureKey(1), &CaptureRecord{ID: 1, Kind: "page", URL: "https://example.com/"})
 	for id := uint64(1); id <= maxChangesPage+5; id++ {
 		changes.Set(captureKey(id), &Change{ID: id, Kind: "modified", CaptureID: 1})
@@ -88,7 +80,6 @@ func TestChangesCapsThePage(t *testing.T) {
 
 func TestDeletionReceiptRecordsAChange(cur realm, t *testing.T) {
 	defer setupReceipts(cur, t, "page")()
-	defer resetChanges()()
 	oldLists := watchlists
 	defer func() { watchlists = oldLists }()
 	watchlists = avl.NewTree()
