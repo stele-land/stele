@@ -78,4 +78,5 @@ The local witnesses only print the calls they would make. The script reads them 
 
 - **Timing.** Captures are checked in 5-minute windows and watchlist pages on the hour, so a full run takes between 30 and 80 minutes, depending on how far the next hour is. `modified` and `deleted` run in the background while the others go on, and nothing stops a witness while they need every one.
 - **`cheat` runs last.** It slashes `w5` for good: run `make down && make up` before running it again, or any scenario that needs five witnesses.
+- `python3 -m unittest dev/scenarios_test.py` tests the script's own scheduling without a stack.
 - `three-off` doesn't wait 24 hours for the refund. It checks that the escrow is still held and that `RefundCapture` refuses to pay early; `realm/r/stele/settle_test.gno` covers the refund itself.
