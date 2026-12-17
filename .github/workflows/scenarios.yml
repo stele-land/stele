@@ -2,8 +2,12 @@ name: Scenarios
 
 on:
   pull_request:
+    paths-ignore:
+      - "**/*.md"
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
   schedule:
     - cron: "30 2 * * *"
   workflow_dispatch:
