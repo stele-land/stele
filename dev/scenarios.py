@@ -1,6 +1,7 @@
 """Run the end-to-end scenarios against the local stack started by `make up`.
 
-    python3 dev/scenarios.py            # all scenarios
+    python3 dev/scenarios.py            # all eight, about 30 minutes
+    python3 dev/scenarios.py quick      # the five that take about 10 minutes
     python3 dev/scenarios.py normal     # one scenario
 
 The local witnesses only print the calls they would make. This script plays
@@ -32,6 +33,8 @@ REALM = "gno.land/r/stele/stele"
 CHAIN_ID = "dev"
 WINDOW = 300
 CAPTURE_PRICE = 250_000
+# The local chain lets a watchlist be checked every window (5 minutes).
+LIST_MINUTES = 5
 # Public test mnemonic of gnodev's test1 account, which deploys the local realm.
 TEST1_MNEMONIC = (
     "source bonus chronic canvas draft south burst lottery vacant surface solve "
@@ -261,33 +264,36 @@ def require_committee(n):
 
 
 class Schedule:
-    """Times when a scenario needs every witness up, so others don't stop any."""
+    """Times when a scenario needs a number of witnesses up, so that others
+    don't stop more than that."""
 
     def __init__(self):
         self.lock = threading.Lock()
         self.busy = []
 
-    def reserve(self, start, end):
+    def reserve(self, start, end, needed):
+        slot = (start, end, needed)
         with self.lock:
-            self.busy.append((start, end))
-        return (start, end)
+            self.busy.append(slot)
+        return slot
 
     def release(self, slot):
         with self.lock:
             self.busy.remove(slot)
 
-    def wait_clear(self, name, seconds):
+    def wait_clear(self, name, seconds, stopped):
         told = None
         while True:
             now = time.time()
             with self.lock:
-                clash = [b for b in self.busy if b[0] < now + seconds and now < b[1]]
+                clash = [b for b in self.busy
+                         if b[0] < now + seconds and now < b[1] and len(HONEST) - stopped < b[2]]
             if not clash:
                 return
             until = max(b[1] for b in clash)
             if until != told:
                 log(name, f"waiting until {time.strftime('%H:%M', time.localtime(until))}, "
-                          "when no other scenario needs every witness")
+                          "at the latest, when no other scenario needs these witnesses")
                 told = until
             time.sleep(10)
 
@@ -321,7 +327,7 @@ def two_off(wallet, schedule):
     """2. Two witnesses off: still certified, by the three left."""
     name = "two-off"
     require_committee(5)
-    schedule.wait_clear(name, 700)
+    schedule.wait_clear(name, 700, 2)
     stop("w4", "w5")
     log(name, "stopped w4 and w5")
     try:
@@ -344,7 +350,7 @@ def three_off(wallet, schedule):
     """3. Three witnesses off: no receipt, and the escrow waits for its refund."""
     name = "three-off"
     require_committee(5)
-    schedule.wait_clear(name, 1000)
+    schedule.wait_clear(name, 1000, 3)
     stop("w3", "w4", "w5")
     log(name, "stopped w3, w4 and w5")
     try:
@@ -372,29 +378,31 @@ def three_off(wallet, schedule):
 
 
 def watched_page(wallet, schedule, name, first, then, label):
-    """A watchlist page certified once, then changed before its next hourly check."""
+    """A watchlist page certified once, then changed before its next check."""
     check(qint("activeWitnessCount") >= 3, "fewer than 3 active witnesses: restart with make down && make up")
     path, url = page(name)
     set_fixture(path, article(label, first))
     now = block_time()
     start_window = -(-now // WINDOW) * WINDOW
-    next_hour = (start_window // 3600 + 1) * 3600
-    first_slot = schedule.reserve(time.time(), time.time() + (start_window - now) + 600)
-    schedule.reserve(time.time() + (next_hour - now) - 30, time.time() + (next_hour - now) + 1260)
-    events, data = wallet.call("CreateWatchlist", [f"Scenario {name}", url, 60], f"{CAPTURE_PRICE}ugnot")
+    every = LIST_MINUTES * 60
+    next_check = (start_window // every + 1) * every
+    # A deletion is confirmed 600 s after it is seen, and signed in the window after.
+    slot = schedule.reserve(time.time(), time.time() + (next_check - now) + 1260, 3)
+    events, data = wallet.call("CreateWatchlist", [f"Scenario {name}", url, LIST_MINUTES],
+                               f"{CAPTURE_PRICE}ugnot")
     list_id = int(re.match(r"\((\d+) uint64\)", data)[1])
     capture_id = int(event(events, "CaptureRequested")["id"])
     window = int(event(events, "CaptureRequested")["windowStart"])
     check(window == start_window, "the list started in another window")
     wallet.call("Fund", [list_id], f"{2 * CAPTURE_PRICE}ugnot")
-    log(name, f"watchlist {list_id} checks capture {capture_id} every hour, funded with 3 receipts")
+    log(name, f"watchlist {list_id} checks capture {capture_id} every {LIST_MINUTES} minutes, "
+              "funded with 3 receipts")
     events, _ = wallet.submit(wait_call(name, "SubmitReceipt", capture_id, window=window, until=window + 600))
     first_receipt = event(events, "ReceiptCertified")
-    schedule.release(first_slot)
     log(name, f"first receipt certified in window {window}")
     then(path)
-    log(name, f"changed the page; next check in window {next_hour}")
-    return list_id, capture_id, first_receipt, next_hour
+    log(name, f"changed the page; next check in window {next_check}")
+    return list_id, capture_id, first_receipt, next_check, slot
 
 
 def check_change(events, kind, list_id, capture_id, window, previous):
@@ -411,11 +419,12 @@ def modified(wallet, schedule):
     name = "modified"
     before = f"Run {RUN}: we will never sell your personal data to anyone, for any reason."
     after = f"Run {RUN}: we may share your personal data with our partners for advertising."
-    list_id, capture_id, first, hour = watched_page(
+    list_id, capture_id, first, check_at, slot = watched_page(
         wallet, schedule, name, before,
         lambda path: set_fixture(path, article("Privacy", after)), "Privacy")
-    call = wait_call(name, "SubmitReceipt", capture_id, window=hour, until=hour + 900)
+    call = wait_call(name, "SubmitReceipt", capture_id, window=check_at, until=check_at + 900)
     events, _ = wallet.submit(call)
+    schedule.release(slot)
     second = event(events, "ReceiptCertified")
     check(second["status"] == "1" and second["textHash"] != first["textHash"], "the new receipt has the old text")
     check_change(events, "modified", list_id, capture_id, second["windowStart"], first["windowStart"])
@@ -436,14 +445,15 @@ def deleted(wallet, schedule):
     """5. Deleted page: the deletion is certified and the earlier text stays readable."""
     name = "deleted"
     text = f"Run {RUN}: our chief executive will not take a bonus this year."
-    list_id, capture_id, first, hour = watched_page(
+    list_id, capture_id, first, check_at, slot = watched_page(
         wallet, schedule, name, text, lambda path: set_fixture(path, status=410), "Pay")
-    call = wait_call(name, "SubmitReceipt", capture_id, window=hour + 600, status=2, until=hour + 1500)
+    call = wait_call(name, "SubmitReceipt", capture_id, window=check_at + 600, status=2, until=check_at + 1500)
     events, _ = wallet.submit(call)
+    schedule.release(slot)
     gone = event(events, "ReceiptCertified")
     check(gone["status"] == "2", "the receipt is not a deletion")
     check_change(events, "deleted", list_id, capture_id, gone["windowStart"], first["windowStart"])
-    log(name, f"deletion seen at {hour} and confirmed in window {hour + 600}")
+    log(name, f"deletion seen at {check_at} and confirmed in window {check_at + 600}")
     check(capture_line(capture_id)["status"] == "2", "Captures does not show the deletion")
     last_text = qeval(f"LastText({capture_id})")
     check(text in last_text and "(true bool)" in last_text, "LastText lost the text")
@@ -480,6 +490,12 @@ def disagreement(wallet, schedule):
 
 def cheat(wallet, schedule):
     """7. A witness signs two versions of the same window: reported and slashed."""
+    cheat_report(cheat_prepare(wallet, schedule), wallet)
+
+
+def cheat_prepare(wallet, schedule):
+    """Certify a receipt that carries w5's honest signature, so that w-cheat
+    can report w5. The report can be sent any time later."""
     name = "cheat"
     require_committee(5)
     path, url = page(name)
@@ -494,11 +510,17 @@ def cheat(wallet, schedule):
     check(w5[1] in [bundle[i:i + 32].hex() for i in range(0, len(bundle), 96)], "w5 did not sign its bundle")
     event(wallet.submit(honest)[0], "ReceiptCertified")
     log(name, "certified the receipt signed by w5")
-    call = wait_call(name, "ReportEquivocation", capture_id, ["w-cheat"], until=window + 900)
+    return capture_id, window, w5[1]
+
+
+def cheat_report(prepared, wallet):
+    name = "cheat"
+    capture_id, window, w5_key = prepared
+    call = wait_call(name, "ReportEquivocation", capture_id, ["w-cheat"], until=max(window + 900, time.time() + 60))
     events, _ = wallet.submit(call)
     slashed = event(events, "WitnessSlashed")
     key = base64.b64decode(call["args"][2]).hex()
-    check(slashed["pubkey"] == key == w5[1], "the slashed key is not w5's")
+    check(slashed["pubkey"] == key == w5_key, "the slashed key is not w5's")
     check(qeval(f"GetSlashedWitness({realm_key(call['args'][2])})").rstrip().endswith("(true bool)"),
           "GetSlashedWitness does not know the slash")
     require_committee(4)
@@ -546,48 +568,55 @@ def run(name, fn, *args):
         return False, None
 
 
-def run_all(wallet, schedule):
-    results = {}
+def run_plan(wallet, schedule, full):
+    """quick: normal, disagreement, cheat, two-off and reverify, about 10 minutes.
+    full: all eight, about 30 minutes."""
+    results, prepared = {}, {}
 
-    def background(name):
-        results[name] = run(name, SCENARIOS[name], wallet, schedule)[0]
+    def background(name, fn, label=None):
+        ok, value = run(label or name, fn, wallet, schedule)
+        results[name] = ok
+        prepared[name] = value
 
-    hourly = [threading.Thread(target=background, args=(n,)) for n in ("modified", "deleted")]
-    for t in hourly:
+    first = ["disagreement"] + (["modified", "deleted"] if full else [])
+    threads = [threading.Thread(target=background, args=(n, SCENARIOS[n])) for n in first]
+    threads.append(threading.Thread(target=background, args=("cheat", cheat_prepare, "cheat setup")))
+    for t in threads:
         t.start()
-    time.sleep(5)
-    first = [threading.Thread(target=background, args=("disagreement",))]
-    first[0].start()
     results["normal"], capture_id = run("normal", normal, wallet, schedule)
-    first[0].join()
-    if capture_id:
-        results["reverify"] = run("reverify", reverify, wallet, schedule, capture_id)[0]
-    else:
-        results["reverify"] = False
+    results["reverify"] = run("reverify", reverify, wallet, schedule, capture_id)[0] if capture_id else False
+    for t in threads[:1] + threads[-1:]:
+        t.join()
     results["two-off"] = run("two-off", two_off, wallet, schedule)[0]
-    results["three-off"] = run("three-off", three_off, wallet, schedule)[0]
-    for t in hourly:
+    if full:
+        results["three-off"] = run("three-off", three_off, wallet, schedule)[0]
+    for t in threads:
         t.join()
     # Last: it slashes w5 for good.
-    results["cheat"] = run("cheat", cheat, wallet, schedule)[0]
+    if results["cheat"]:
+        results["cheat"] = run("cheat", cheat_report, prepared["cheat"], wallet)[0]
     return results
 
 
 def main():
     names = sys.argv[1:]
+    plan = None
+    if names in (["quick"], ["all"], []):
+        plan, names = (names or ["all"])[0], []
     unknown = [n for n in names if n not in SCENARIOS]
     if unknown:
-        raise SystemExit(f"unknown scenario {', '.join(unknown)}; choose from {', '.join(SCENARIOS)}")
+        raise SystemExit(f"unknown scenario {', '.join(unknown)}; choose quick, all or "
+                         f"some of {', '.join(SCENARIOS)}")
     try:
         qint("activeWitnessCount")
     except OSError as e:
         raise SystemExit(f"no local chain at {RPC} ({e}): run make up first")
     wallet, schedule = Wallet(), Schedule()
     try:
-        if names:
-            results = {n: run(n, SCENARIOS[n], wallet, schedule)[0] for n in names}
+        if plan:
+            results = run_plan(wallet, schedule, plan == "all")
         else:
-            results = run_all(wallet, schedule)
+            results = {n: run(n, SCENARIOS[n], wallet, schedule)[0] for n in names}
     finally:
         shutil.rmtree(wallet.home, ignore_errors=True)
     print()

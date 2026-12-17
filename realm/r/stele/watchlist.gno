@@ -19,6 +19,10 @@ const (
 	maxWatchlistTargets = 20
 	minWatchMinutes     = 60
 	maxWatchMinutes     = 7 * 24 * 60
+	// On gnodev's chain a list may be checked every window, so the end-to-end
+	// scenarios don't wait for the hour.
+	localChainID         = "dev"
+	localMinWatchMinutes = 5
 )
 
 // watchlists holds every watchlist by id. Ids start at 1 and are never removed.
@@ -48,8 +52,12 @@ func CreateWatchlist(cur realm, name string, targets string, everyMinutes int) u
 		panic("watchlist creation requires a direct wallet call")
 	}
 	validateWatchlistName(name)
-	if everyMinutes < minWatchMinutes || everyMinutes > maxWatchMinutes || everyMinutes%5 != 0 {
-		panic("everyMinutes must be a multiple of 5 between 60 and 10080")
+	minimum := minWatchMinutes
+	if runtime.ChainID() == localChainID {
+		minimum = localMinWatchMinutes
+	}
+	if everyMinutes < minimum || everyMinutes > maxWatchMinutes || everyMinutes%5 != 0 {
+		panic("everyMinutes must be a multiple of 5 between " + strconv.Itoa(minimum) + " and 10080")
 	}
 	pages, accounts := parseWatchlistTargets(targets)
 	sent := unsafe.OriginSend()

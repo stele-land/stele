@@ -61,14 +61,14 @@ curl -X DELETE $F     # remove them all
 
 ## Run the scenarios
 
-`make scenarios` runs the eight end-to-end scenarios against the stack started by `make up`, and exits with `0` only if all of them pass. `make scenario NAME=normal` runs one.
+`make scenarios` runs the eight end-to-end scenarios against the stack started by `make up`, in about 30 minutes, and exits with `0` only if all of them pass. `make scenarios-quick` runs `normal`, `disagreement`, `two-off`, `cheat` and `reverify` in about 10 minutes. `make scenario NAME=normal` runs one.
 
 | Name | What it shows |
 |---|---|
 | `normal` | The committee certifies a page, and the escrow pays the witnesses who signed. |
 | `two-off` | With `w4` and `w5` stopped, the three left still certify. |
 | `three-off` | With three witnesses stopped there is no receipt, and the escrow stays held for its refund. |
-| `modified` | A watchlist page changes before its next hourly check: a new receipt, a `modified` change in `Changes`, and the diff between the two certified texts. |
+| `modified` | A watchlist page changes before its next check: a new receipt, a `modified` change in `Changes`, and the diff between the two certified texts. |
 | `deleted` | A watchlist page answers `410`: the deletion is certified and listed in `Changes`, and the earlier text stays readable. |
 | `disagreement` | `w4` and `w5` see another version: the receipt is certified by the others, and their two dissents are recorded and shown. |
 | `cheat` | `w-cheat` signs a second version with `w5`'s key. Once a receipt carries `w5`'s honest signature, the two signatures are reported and `w5` is slashed. |
@@ -76,6 +76,6 @@ curl -X DELETE $F     # remove them all
 
 The local witnesses only print the calls they would make. The script reads them from the witness logs and broadcasts them as `test1`, the local deployer, so it needs `gnokey` built from the gno commit in `GNO_REF` (`make -C gno.land install.gnokey` in a gno checkout), or its path in `GNOKEY`. `reverify` needs OpenSSL 3 or later, or its path in `OPENSSL` (see [VERIFY.md](VERIFY.md)).
 
-- **Timing.** Captures are checked in 5-minute windows and watchlist pages on the hour, so a full run takes between 30 and 80 minutes, depending on how far the next hour is. `modified` and `deleted` run in the background while the others go on, and nothing stops a witness while they need every one.
-- **`cheat` runs last.** It slashes `w5` for good: run `make down && make up` before running it again, or any scenario that needs five witnesses.
+- **Timing.** Captures are checked in 5-minute windows, and a deletion is confirmed 600 s after it is seen. On the local chain, chain ID `dev`, a watchlist may be checked every 5 minutes instead of every hour, so the scenarios don't wait for the hour. Scenarios that need the same witnesses run together, and `two-off` and `three-off` never stop a witness that another scenario still needs.
+- **`cheat` reports last.** It certifies `w5`'s receipt with the first scenarios, and sends the report at the end, because it slashes `w5` for good: run `make down && make up` before running it again, or any scenario that needs five witnesses.
 - `three-off` doesn't wait 24 hours for the refund. It checks that the escrow is still held and that `RefundCapture` refuses to pay early; `realm/r/stele/settle_test.gno` covers the refund itself.

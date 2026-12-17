@@ -8,6 +8,12 @@ import (
 	"gno.land/p/nt/avl/v0"
 )
 
+func setChainID(id string) {
+	ctx := testing.GetContext()
+	ctx.ChainID = id
+	testing.SetContext(ctx)
+}
+
 func payFor(targets int) {
 	testing.SetOriginSend(chain.NewCoins(chain.NewCoin("ugnot", minCapturePrice*int64(targets))))
 }
@@ -99,12 +105,23 @@ func TestCreateWatchlistRejectsInvalidCalls(cur realm, t *testing.T) {
 	CreateWatchlist(cross(cur), strings.Repeat("é", 32), page, 60)
 	captures, watchlists = avl.NewTree(), avl.NewTree()
 
-	for _, every := range []int{0, 55, 59, 61, 10085, -60} {
+	setChainID("test5")
+	for _, every := range []int{0, 5, 55, 59, 61, 10085, -60} {
 		requireWitnessAbort(t, revive(func() {
 			CreateWatchlist(cross(cur), "Terms", page, every)
 		}), "everyMinutes must be a multiple of 5 between 60 and 10080")
 	}
+	CreateWatchlist(cross(cur), "Terms", page, 60)
 	CreateWatchlist(cross(cur), "Terms", page, 10080)
+	captures, watchlists = avl.NewTree(), avl.NewTree()
+
+	setChainID(localChainID)
+	for _, every := range []int{0, 4, 7, 10085} {
+		requireWitnessAbort(t, revive(func() {
+			CreateWatchlist(cross(cur), "Terms", page, every)
+		}), "everyMinutes must be a multiple of 5 between 5 and 10080")
+	}
+	CreateWatchlist(cross(cur), "Terms", page, 5)
 	captures, watchlists = avl.NewTree(), avl.NewTree()
 
 	var tooMany []string

@@ -38,7 +38,8 @@ Capture(cur realm, url string) uint64
 RefundCapture(cur realm, captureID uint64)
 
 // Creates a watchlist and opens a page capture for each page target.
-// everyMinutes is a multiple of 5 from 60 to 10080 (one week).
+// everyMinutes is a multiple of 5 from 60 to 10080 (one week), or from 5 on
+// gnodev's local chain (chain ID "dev"), for the end-to-end scenarios.
 // -send ugnot = the first pot, at least the minimum capture price per target.
 CreateWatchlist(cur realm, name string, targets string, everyMinutes int) uint64
 // targets: one per line, a page URL or an X account (https://x.com/<handle>)
