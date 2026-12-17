@@ -65,8 +65,8 @@ func run(args []string) error {
 		}
 		committee[[32]byte(raw)] = true
 	}
-	if len(committee) < 3 || len(committee) > 5 {
-		return errors.New("dry-run committee must contain three to five distinct public keys")
+	if len(committee) > 5 {
+		return errors.New("dry-run committee must contain at most five distinct public keys")
 	}
 	var endpoints []string
 	if *peers != "" {
@@ -168,10 +168,15 @@ func run(args []string) error {
 	client := chain.NewClient(*rpc)
 	ticker := time.NewTicker(*poll)
 	defer ticker.Stop()
+	firstRead := true
 	for ctx.Err() == nil {
 		captures, err := client.Captures(ctx, *realm)
 		if err != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "Read captures: %v\n", err)
+		}
+		if err == nil && firstRead {
+			fmt.Fprintf(os.Stderr, "Read %d captures from %s\n", len(captures), *realm)
+			firstRead = false
 		}
 		if err := runner.RunBatch(ctx, captures, captureWorkers); err != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "Process captures: %v\n", err)
