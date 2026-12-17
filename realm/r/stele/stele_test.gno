@@ -50,10 +50,10 @@ func TestRenderCaptureHistory(cur realm, t *testing.T) {
 		"Last certified text, before it was deleted:",
 		"> Nous ne relèverons pas la TVA en 2027\\.  \n",
 		"### 30 Nov 2026, 12:00 UTC · Available",
-		"- Signed by witness `17aa9dd1`, witness `c4b5c798`, witness `cd46e09c`",
+		"- Signed by [witness](/r/stele/stele:witness/17aa9dd1f4c17864427106d6e1fb716a405b86b74930d654d6d67c9a7bdf96f8) `17aa9dd1`, [witness](/r/stele/stele:witness/c4b5c7985e192f04f709a0f47e1a8b5c65743da6f6ecaf6022c025fd3b911402) `c4b5c798`, [witness](/r/stele/stele:witness/cd46e09cae6cd6619038ac218da44048c560b1e37c58f6f353e72a0aec656d09) `cd46e09c`",
 		"- Text hash `2ff512b6c32124c41dca75800df3b1b22ed9aef4f8253d87030ea32e545b7524`, text on chain",
 		"### 1 Dec 2026, 12:00 UTC · Deleted",
-		"- Dissent: witness `c5644901` saw a text with hash `2ff512b6c32124c4…`",
+		"- Dissent: [witness](/r/stele/stele:witness/c56449010e979eab303a7a8d57aba879834d593bb0b05d81d09b3cfd3d607830) `c5644901` saw a text with hash `2ff512b6c32124c4…`",
 		"python3 docs/verify.py --realm gno.land/r/stele/stele --capture 42",
 	} {
 		if !strings.Contains(page, want) {

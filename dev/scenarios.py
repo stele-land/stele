@@ -424,6 +424,8 @@ def check_change(events, kind, list_id, capture_id, window, previous):
           f"ContentChanged: {changed}")
     line = qstring(f"Changes({int(changed['changeID']) - 1}, 1)").split(" ")
     check(line[1:6] == fields, f"Changes does not list the change: {line}")
+    listed = qstring(f'Render("list/{list_id}")').replace("\\", "")
+    check(f"[{kind.capitalize()}](" in listed, "the gnoweb list page does not show the change")
     feed = qstring('Render("changes")').replace("\\", "")
     check(f"[capture #{capture_id}]" in feed and f"## {kind.capitalize()} · " in feed,
           "the gnoweb feed does not show the change")
@@ -539,6 +541,9 @@ def cheat_report(prepared, wallet):
     check(qeval(f"GetSlashedWitness({realm_key(call['args'][2])})").rstrip().endswith("(true bool)"),
           "GetSlashedWitness does not know the slash")
     require_committee(4)
+    page = qstring(f'Render("witness/{key}")').replace("\\", "")
+    check("**Status:** Slashed" in page and f"[capture #{capture_id}]" in page,
+          "the gnoweb witness page does not show the slash")
     log(name, f"w5 signed two versions of window {call['args'][1]}: slashed, {slashed['bond']} ugnot "
               "confiscated, 4 active witnesses left")
 
