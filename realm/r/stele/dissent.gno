@@ -72,6 +72,7 @@ func SubmitAttestation(cur realm, captureID uint64, windowStart int64,
 	}
 	runtime.AssertOriginCall()
 
+	witnessRecord(key).Dissents++
 	receipt.Dissents = append(receipt.Dissents, Dissent{
 		Status:      status,
 		NormVersion: normVersion,

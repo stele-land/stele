@@ -102,6 +102,7 @@ func SubmitReceipt(cur realm, captureID uint64, windowStart int64,
 		"witnesses", attestationKeys(attestations),
 	)
 	recordChange(&previous, record)
+	recordSigners(captureID, windowStart, attestations)
 	payFromPot(record)
 	payWitnesses(cur, record, attestations)
 }

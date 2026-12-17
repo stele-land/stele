@@ -71,7 +71,7 @@ curl -X DELETE $F     # remove them all
 | `modified` | A watchlist page changes before its next check: a new receipt, a `modified` change in `Changes` and on the `changes` page, and the diff between the two certified texts. |
 | `deleted` | A watchlist page answers `410`: the deletion is certified and listed in `Changes` and on the `changes` page, and the earlier text stays readable. |
 | `disagreement` | `w4` and `w5` see another version: the receipt is certified by the others, and their two dissents are recorded and shown. |
-| `cheat` | `w-cheat` signs a second version with `w5`'s key. Once a receipt carries `w5`'s honest signature, the two signatures are reported and `w5` is slashed. |
+| `cheat` | `w-cheat` signs a second version with `w5`'s key. Once a receipt carries `w5`'s honest signature, the two signatures are reported, `w5` is slashed, and its witness page shows it. |
 | `reverify` | `docs/verify.py` checks a receipt from the chain alone and finds the same text hash. |
 
 The local witnesses only print the calls they would make. The script reads them from the witness logs and broadcasts them as `test1`, the local deployer, so it needs `gnokey` built from the gno commit in `GNO_REF` (`make -C gno.land install.gnokey` in a gno checkout), or its path in `GNOKEY`. `reverify` needs OpenSSL 3 or later, or its path in `OPENSSL` (see [VERIFY.md](VERIFY.md)).

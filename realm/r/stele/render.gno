@@ -25,9 +25,9 @@ func init() {
 	selfPath = unsafe.CurrentRealm().PkgPath()
 }
 
-// Render shows the home page, one page per capture at "receipt/<id>", and
-// the feed of deleted and modified pages at "changes", the paths the website
-// links to.
+// Render shows the home page, one page per capture at "receipt/<id>", the
+// feed of deleted and modified pages at "changes", the watchlists at "lists"
+// and "list/<id>", and the witnesses at "witnesses" and "witness/<key hex>".
 func Render(path string) string {
 	if i := strings.IndexByte(path, '?'); i >= 0 {
 		path = path[:i]
@@ -42,6 +42,24 @@ func Render(path string) string {
 	if raw, ok := strings.CutPrefix(path, "changes/"); ok {
 		if before, err := strconv.ParseUint(raw, 10, 64); err == nil && before > 0 {
 			return renderChanges(before)
+		}
+	}
+	switch path {
+	case "lists":
+		return renderLists()
+	case "witnesses":
+		return renderWitnesses()
+	}
+	if raw, ok := strings.CutPrefix(path, "list/"); ok {
+		if id, err := strconv.ParseUint(raw, 10, 64); err == nil {
+			return renderList(id)
+		}
+	}
+	if raw, ok := strings.CutPrefix(path, "witness/"); ok {
+		if key, err := hex.DecodeString(raw); err == nil && len(key) == 32 {
+			var k [32]byte
+			copy(k[:], key)
+			return renderWitness(k)
 		}
 	}
 	if raw, ok := strings.CutPrefix(path, "receipt/"); ok {
@@ -59,7 +77,8 @@ func renderHome() string {
 		strconv.Itoa(quorumK) + " of " + strconv.Itoa(quorumN) +
 		", what a web page or an X post said. The receipt stays here after the author deletes or rewrites it.\n\n")
 	b.WriteString(demoNote)
-	b.WriteString("Active witnesses: " + strconv.Itoa(activeWitnessCount) + " of " + strconv.Itoa(quorumN) + ".\n\n")
+	b.WriteString("Active witnesses: " + strconv.Itoa(activeWitnessCount) + " of " + strconv.Itoa(quorumN) + ". " +
+		"[Witnesses](" + realmLink("witnesses") + ") · [Watchlists](" + realmLink("lists") + ") · [Deleted and modified](" + realmLink("changes") + ")\n\n")
 	b.WriteString(renderLatestChanges())
 	b.WriteString("## Latest captures\n\n")
 	if captures.Size() == 0 {
@@ -192,11 +211,7 @@ func witnessNames(attestations []byte) string {
 	for i := 0; i+96 <= len(attestations); i += 96 {
 		var key [32]byte
 		copy(key[:], attestations[i:i+32])
-		name := "witness"
-		if w, ok := GetWitness(key); ok && w.Operator != "" {
-			name = sanitize.InlineText(w.Operator)
-		}
-		names = append(names, name+" `"+hex.EncodeToString(key[:4])+"`")
+		names = append(names, witnessLink(key, sanitize.InlineText))
 	}
 	return strings.Join(names, ", ")
 }

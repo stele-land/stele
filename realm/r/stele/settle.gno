@@ -35,6 +35,7 @@ func payWitnesses(cur realm, record *CaptureRecord, attestations []byte) {
 			amount += total - share*count
 		}
 		bank.SendCoins(cur.Address(), witnesses[key].Owner, chain.NewCoins(chain.NewCoin(captureEscrowDenom, amount)))
+		witnessRecord(key).Earned += amount
 	}
 	chain.Emit("EscrowPaid",
 		"id", strconv.FormatUint(record.ID, 10),
