@@ -19,6 +19,7 @@ import (
 
 const (
 	statusAvailable          uint8 = 1
+	statusDeleted            uint8 = 2
 	statusAccountUnavailable uint8 = 3
 
 	maxOnChainText       = 1024
@@ -84,6 +85,7 @@ func SubmitReceipt(cur realm, captureID uint64, windowStart int64,
 		Attestations: append([]byte(nil), attestations...),
 	}
 	captureReceipts(captureID, true).Set(windowKey(windowStart), receipt)
+	previous := *record
 	record.LastWindow = windowStart
 	record.LastStatus = status
 	record.LastNormVersion = normVersion
@@ -99,6 +101,7 @@ func SubmitReceipt(cur realm, captureID uint64, windowStart int64,
 		"textHash", hex.EncodeToString(textHash[:]),
 		"witnesses", attestationKeys(attestations),
 	)
+	recordChange(&previous, record)
 	payFromPot(record)
 	payWitnesses(cur, record, attestations)
 }

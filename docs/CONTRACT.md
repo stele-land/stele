@@ -118,6 +118,9 @@ Captures(afterID uint64, limit int) string
 // Panics if the capture does not exist.
 Receipts(captureID uint64, afterWindow int64, limit int) string
 
+// Read only. Deletions and modifications with an id greater than afterID,
+// in id order, at most limit lines (capped at 100).
+Changes(afterID uint64, limit int) string
 // Read only. The text of a certified receipt, when it is stored on chain.
 // Panics if there is no such receipt or its text is not on chain.
 ReceiptText(captureID uint64, windowStart int64) string
@@ -445,6 +448,18 @@ A different `normVersion` sets a new baseline without `ContentChanged`, so a
 normalizer upgrade never shows up as a modification. A status of account
 unavailable is recorded but never reported as a deletion.
 
+Each change is also stored. `Changes(afterID, limit)` lists them in order,
+one line per change, fields separated by a single space:
+
+```
+<changeID> <kind> <captureID> <windowStart> <previousWindow> <listID> <url>
+```
+
+`windowStart` is the receipt that saw the change and `previousWindow` the one
+before it, so both versions can be read with `ReceiptAt` or `ReceiptText`.
+`listID` is `0` for a capture outside a watchlist. A reader pages through
+them like `Captures`.
+
 **Text.** The text is stored on chain only when `text` is the whole normalized
 text, at most the max on-chain text size, and `sha256(text) == textHash`.
 Otherwise `text` must be empty and only the hash is stored. If a short text
@@ -483,7 +498,7 @@ signatures itself with `gno.land/p/stele/attest`.
 | `DissentRecorded` | `id`, `windowStart`, `status`, `textHash`, `witness` |
 | `WatchlistCreated` | `listID`, `pages`, `accounts`, `everyMinutes`, `pot` |
 | `WatchlistFunded` | `listID`, `amount`, `funder` |
-| `ContentChanged` | `listID`, `url`, `kind` (`deleted` or `modified`), `receiptID` |
+| `ContentChanged` | `changeID`, `listID`, `id`, `url`, `kind` (`deleted` or `modified`), `windowStart`, `previousWindow` |
 | `WitnessSlashed` | `pubkey`, `captureID`, `windowStart`, `bond` |
 | `EscrowPaid` | `id`, `amount` |
 | `EscrowRefunded` | `id`, `amount`, `requester` |
