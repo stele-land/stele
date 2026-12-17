@@ -211,7 +211,7 @@ func witnessNames(attestations []byte) string {
 	for i := 0; i+96 <= len(attestations); i += 96 {
 		var key [32]byte
 		copy(key[:], attestations[i:i+32])
-		names = append(names, witnessLink(key))
+		names = append(names, witnessLink(key, sanitize.InlineText))
 	}
 	return strings.Join(names, ", ")
 }

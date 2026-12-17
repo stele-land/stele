@@ -131,7 +131,7 @@ func renderWitnesses() string {
 		if record == nil {
 			record = &WitnessRecord{}
 		}
-		b.WriteString("| " + witnessLink(key) + " | " + witnessStatus(key) + " | " + strconv.Itoa(record.Receipts) + " | " +
+		b.WriteString("| " + witnessLink(key, sanitize.TableCell) + " | " + witnessStatus(key) + " | " + strconv.Itoa(record.Receipts) + " | " +
 			strconv.Itoa(record.Dissents) + " | " + gnot(record.Earned) + " |\n")
 	}
 	return b.String()
@@ -150,7 +150,7 @@ func renderWitness(key [32]byte) string {
 	var b strings.Builder
 	b.WriteString("# Witness `" + short + "`\n\n")
 	b.WriteString("[All witnesses](" + realmLink("witnesses") + ")\n\n")
-	b.WriteString("**Operator:** " + operatorName(w) + "  \n")
+	b.WriteString("**Operator:** " + sanitize.InlineText(operatorName(w)) + "  \n")
 	b.WriteString("**Status:** " + witnessStatus(key) + "  \n")
 	b.WriteString("**Public key:** `" + hex.EncodeToString(key[:]) + "`  \n")
 	b.WriteString("**Owner:** `" + w.Owner.String() + "`  \n")
@@ -195,12 +195,12 @@ func operatorName(w Witness) string {
 	if w.Operator == "" {
 		return "witness"
 	}
-	return sanitize.InlineText(w.Operator)
+	return w.Operator
 }
 
 // witnessLink names a witness by its operator and the start of its key, and
 // links to its page.
-func witnessLink(key [32]byte) string {
+func witnessLink(key [32]byte, escapeLabel func(string) string) string {
 	w, ok := witnesses[key]
 	if slash, slashed := slashedWitnesses[key]; slashed {
 		w, ok = slash.Witness, true
@@ -209,7 +209,7 @@ func witnessLink(key [32]byte) string {
 	if ok {
 		name = operatorName(w)
 	}
-	return "[" + name + "](" + realmLink("witness/"+hex.EncodeToString(key[:])) + ") `" + hex.EncodeToString(key[:4]) + "`"
+	return "[" + escapeLabel(name) + "](" + realmLink("witness/"+hex.EncodeToString(key[:])) + ") `" + hex.EncodeToString(key[:4]) + "`"
 }
 
 func interval(minutes int) string {

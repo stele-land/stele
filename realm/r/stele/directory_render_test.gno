@@ -16,7 +16,7 @@ func TestWitnessRecordsAndPages(cur realm, t *testing.T) {
 		keys[i] = blockKey(block)
 	}
 	first := witnesses[keys[0]]
-	first.Operator = "Alice [x](javascript:1)"
+	first.Operator = "Alice | Bob [x](javascript:1)"
 	witnesses[keys[0]] = first
 	getCapture(receiptCaptureID).Escrow = 300_001
 	testing.IssueCoins(chain.PackageAddress(registrationRealm), chain.NewCoins(chain.NewCoin("ugnot", 300_001)))
@@ -54,7 +54,7 @@ func TestWitnessRecordsAndPages(cur realm, t *testing.T) {
 	}
 	list := Render("witnesses")
 	for _, want := range []string{
-		"| " + link(0, "Alice \\[x\\]\\(javascript:1\\)") + " | Active | 1 | 0 | 0.100001 GNOT |",
+		"| " + link(0, "Alice \\| Bob \\[x\\]\\(javascript:1\\)") + " | Active | 1 | 0 | 0.100001 GNOT |",
 		"| " + link(2, "witness") + " | Leaving, bond withdrawable after 1 Dec 2026, 12:00 UTC | 1 | 0 | 0.1 GNOT |",
 		"| " + link(3, "witness") + " | Active | 0 | 1 | 0 GNOT |",
 		"| " + link(4, "Bob") + " | Slashed | 0 | 0 | 0 GNOT |",
@@ -80,7 +80,7 @@ func TestWitnessRecordsAndPages(cur realm, t *testing.T) {
 	page := Render("witness/" + hex.EncodeToString(keys[0][:]))
 	for _, want := range []string{
 		"# Witness `17aa9dd1`",
-		"**Operator:** Alice \\[x\\]\\(javascript:1\\)  \n**Status:** Active  \n",
+		"**Operator:** Alice | Bob \\[x\\]\\(javascript:1\\)  \n**Status:** Active  \n",
 		"**Owner:** `" + witnessOwner.String() + "`  \n**Bond:** 100 GNOT",
 		"- Receipts signed: 1\n- Dissents filed: 0\n- Earned: 0.100001 GNOT\n" +
 			"- Last receipt signed: [capture #42](/r/stele/stele:receipt/42), 30 Nov 2026, 12:00 UTC\n",
@@ -113,7 +113,7 @@ func TestWitnessRecordsAndPages(cur realm, t *testing.T) {
 			t.Fatalf("%q: %s", path, Render(path))
 		}
 	}
-	if receipt := Render("receipt/42"); !strings.Contains(receipt, "- Signed by "+link(0, "Alice \\[x\\]\\(javascript:1\\)")+", ") {
+	if receipt := Render("receipt/42"); !strings.Contains(receipt, "- Signed by "+link(0, "Alice | Bob \\[x\\]\\(javascript:1\\)")+", ") {
 		t.Fatalf("receipt page does not link its signers:\n%s", receipt)
 	}
 }
