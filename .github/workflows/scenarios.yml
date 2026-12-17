@@ -2,8 +2,15 @@ name: Scenarios
 
 on:
   pull_request:
+    paths-ignore:
+      - "**/*.md"
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
 
 concurrency:
   group: scenarios-${{ github.ref }}
@@ -16,8 +23,7 @@ jobs:
   scenarios:
     name: End-to-end scenarios
     runs-on: ubuntu-latest
-    # Watchlist pages are checked on the hour: a run takes 30 to 80 minutes.
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -32,7 +38,13 @@ jobs:
           make -C "$RUNNER_TEMP/gno/gno.land" install.gnokey
       - name: Start the local stack
         run: make up
-      - name: Run the scenarios
+      # Pull requests run the five quick scenarios, about 10 minutes. Main, the
+      # nightly run and manual runs add modified, deleted and three-off.
+      - name: Run the quick scenarios
+        if: github.event_name == 'pull_request'
+        run: make scenarios-quick
+      - name: Run all the scenarios
+        if: github.event_name != 'pull_request'
         run: make scenarios
       - name: Save the stack logs
         if: failure()

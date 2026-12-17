@@ -14,9 +14,12 @@ down:
 logs:
 	$(COMPOSE) logs -f
 
-.PHONY: scenarios scenario
+.PHONY: scenarios scenarios-quick scenario
 scenarios:
-	python3 dev/scenarios.py
+	python3 dev/scenarios.py all
+
+scenarios-quick:
+	python3 dev/scenarios.py quick
 
 scenario:
 	python3 dev/scenarios.py $(NAME)
