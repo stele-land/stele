@@ -30,6 +30,7 @@ import (
 const (
 	captureWindow  = 300
 	captureWorkers = 4
+	receiptQuorum  = 3
 )
 
 func run(args []string) error {
@@ -87,6 +88,9 @@ func run(args []string) error {
 	if !committee[signer.PublicKey()] {
 		return errors.New("the local public key must belong to the dry-run committee")
 	}
+	if len(committee) < receiptQuorum {
+		fmt.Fprintf(os.Stderr, "committee of %d: attestations only, no receipt can reach the quorum of %d\n", len(committee), receiptQuorum)
+	}
 
 	if *state == "" {
 		*state = *key + ".receipts"
@@ -113,7 +117,7 @@ func run(args []string) error {
 		},
 		Signer:  signer,
 		Journal: journal,
-		Quorum:  3,
+		Quorum:  receiptQuorum,
 		Observe: func(ctx context.Context, capture chain.Capture) (uint8, string, string, error) {
 			if capture.Kind == "post" {
 				handle, id, err := postTarget(capture.URL)
