@@ -1,0 +1,47 @@
+name: Scenarios
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: scenarios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  scenarios:
+    name: End-to-end scenarios
+    runs-on: ubuntu-latest
+    # Watchlist pages are checked on the hour: a run takes 30 to 80 minutes.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: false
+      - name: Install gnokey
+        run: |
+          ref=$(sed -n 's/^  GNO_REF: //p' .github/workflows/ci.yml)
+          git clone https://github.com/gnolang/gno.git "$RUNNER_TEMP/gno"
+          git -C "$RUNNER_TEMP/gno" checkout "$ref"
+          make -C "$RUNNER_TEMP/gno/gno.land" install.gnokey
+      - name: Start the local stack
+        run: make up
+      - name: Run the scenarios
+        run: make scenarios
+      - name: Save the stack logs
+        if: failure()
+        run: |
+          ref=$(sed -n 's/^  GNO_REF: //p' .github/workflows/ci.yml)
+          GNO_REF=$ref docker compose -f dev/compose.yaml logs --no-color --timestamps > stack.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: stack-logs
+          path: stack.log
+          retention-days: 7
