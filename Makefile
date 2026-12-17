@@ -14,6 +14,13 @@ down:
 logs:
 	$(COMPOSE) logs -f
 
+.PHONY: scenarios scenario
+scenarios:
+	python3 dev/scenarios.py
+
+scenario:
+	python3 dev/scenarios.py $(NAME)
+
 .PHONY: gas
 gas:
 	python3 dev/gas.py
