@@ -76,7 +76,9 @@ independence. See the [committee limitations](docs/CONTRACT.md#receipts).
 (cd witness && go test ./...)
 ```
 
-[Live on Onyx testnet](https://onyx.testnets.gno.land/r/g1k69mdwy5cnrxaqwqfkzp7rednzef4x5ccfalv0/stele/v2) · [Deployment guide](docs/DEPLOY.md)
+[Live on Onyx testnet](https://onyx.testnets.gno.land/r/g1k69mdwy5cnrxaqwqfkzp7rednzef4x5ccfalv0/stele/v3) · [Deployment guide](docs/DEPLOY.md)
+
+[Run a witness on Onyx v3](docs/WITNESS.md)
 
 ### Local witness committee
 

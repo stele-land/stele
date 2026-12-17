@@ -30,6 +30,7 @@ import (
 const (
 	captureWindow  = 300
 	captureWorkers = 4
+	receiptQuorum  = 3
 )
 
 func run(args []string) error {
@@ -65,8 +66,8 @@ func run(args []string) error {
 		}
 		committee[[32]byte(raw)] = true
 	}
-	if len(committee) < 3 || len(committee) > 5 {
-		return errors.New("dry-run committee must contain three to five distinct public keys")
+	if len(committee) > 5 {
+		return errors.New("dry-run committee must contain at most five distinct public keys")
 	}
 	var endpoints []string
 	if *peers != "" {
@@ -86,6 +87,9 @@ func run(args []string) error {
 	}
 	if !committee[signer.PublicKey()] {
 		return errors.New("the local public key must belong to the dry-run committee")
+	}
+	if len(committee) < receiptQuorum {
+		fmt.Fprintf(os.Stderr, "committee of %d: attestations only, no receipt can reach the quorum of %d\n", len(committee), receiptQuorum)
 	}
 
 	if *state == "" {
@@ -113,7 +117,7 @@ func run(args []string) error {
 		},
 		Signer:  signer,
 		Journal: journal,
-		Quorum:  3,
+		Quorum:  receiptQuorum,
 		Observe: func(ctx context.Context, capture chain.Capture) (uint8, string, string, error) {
 			if capture.Kind == "post" {
 				handle, id, err := postTarget(capture.URL)
@@ -168,10 +172,15 @@ func run(args []string) error {
 	client := chain.NewClient(*rpc)
 	ticker := time.NewTicker(*poll)
 	defer ticker.Stop()
+	firstRead := true
 	for ctx.Err() == nil {
 		captures, err := client.Captures(ctx, *realm)
 		if err != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "Read captures: %v\n", err)
+		}
+		if err == nil && firstRead {
+			fmt.Fprintf(os.Stderr, "Read %d captures from %s\n", len(captures), *realm)
+			firstRead = false
 		}
 		if err := runner.RunBatch(ctx, captures, captureWorkers); err != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "Process captures: %v\n", err)
