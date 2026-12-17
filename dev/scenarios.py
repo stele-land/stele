@@ -377,23 +377,35 @@ def three_off(wallet, schedule):
         log(name, "w3, w4 and w5 are back")
 
 
+def next_list_check(window, every_minutes):
+    """The first check of a watchlist page after its start window: witnesses
+    check it in every window that is a multiple of the list's interval."""
+    every = every_minutes * 60
+    return (window // every + 1) * every
+
+
 def watched_page(wallet, schedule, name, first, then, label):
     """A watchlist page certified once, then changed before its next check."""
     check(qint("activeWitnessCount") >= 3, "fewer than 3 active witnesses: restart with make down && make up")
     path, url = page(name)
     set_fixture(path, article(label, first))
     now = block_time()
-    start_window = -(-now // WINDOW) * WINDOW
-    every = LIST_MINUTES * 60
-    next_check = (start_window // every + 1) * every
-    # A deletion is confirmed 600 s after it is seen, and signed in the window after.
-    slot = schedule.reserve(time.time(), time.time() + (next_check - now) + 1260, 3)
+    # The list starts in the first window at or after the block that includes
+    # CreateWatchlist, which can be the window after this one. Keep the
+    # witnesses for the later of the two, then schedule from the window the
+    # realm returns. A deletion is confirmed 600 s after it is seen, and
+    # signed in the window after.
+    latest = next_list_check((now // WINDOW + 2) * WINDOW, LIST_MINUTES)
+    guess = schedule.reserve(time.time(), time.time() + (latest - now) + 1260, 3)
     events, data = wallet.call("CreateWatchlist", [f"Scenario {name}", url, LIST_MINUTES],
                                f"{CAPTURE_PRICE}ugnot")
     list_id = int(re.match(r"\((\d+) uint64\)", data)[1])
     capture_id = int(event(events, "CaptureRequested")["id"])
     window = int(event(events, "CaptureRequested")["windowStart"])
-    check(window == start_window, "the list started in another window")
+    check(window % WINDOW == 0 and window >= now, f"the list started in window {window}, before block time {now}")
+    next_check = next_list_check(window, LIST_MINUTES)
+    slot = schedule.reserve(time.time(), time.time() + (next_check - now) + 1260, 3)
+    schedule.release(guess)
     wallet.call("Fund", [list_id], f"{2 * CAPTURE_PRICE}ugnot")
     log(name, f"watchlist {list_id} checks capture {capture_id} every {LIST_MINUTES} minutes, "
               "funded with 3 receipts")

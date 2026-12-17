@@ -78,4 +78,5 @@ The local witnesses only print the calls they would make. The script reads them 
 
 - **Timing.** Captures are checked in 5-minute windows, and a deletion is confirmed 600 s after it is seen. On the local chain, chain ID `dev`, a watchlist may be checked every 5 minutes instead of every hour, so the scenarios don't wait for the hour. Scenarios that need the same witnesses run together, and `two-off` and `three-off` never stop a witness that another scenario still needs.
 - **`cheat` reports last.** It certifies `w5`'s receipt with the first scenarios, and sends the report at the end, because it slashes `w5` for good: run `make down && make up` before running it again, or any scenario that needs five witnesses.
+- `python3 -m unittest dev/scenarios_test.py` tests the script's own scheduling without a stack.
 - `three-off` doesn't wait 24 hours for the refund. It checks that the escrow is still held and that `RefundCapture` refuses to pay early; `realm/r/stele/settle_test.gno` covers the refund itself.
